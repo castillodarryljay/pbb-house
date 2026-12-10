@@ -1,0 +1,377 @@
+{
+ "blueprint": "00_blueprint/floorplan_blueprint.jpg",
+ "reference_frames": [
+  {
+   "file": "01_reference_frames/01_elevator_entrance_door/01_elevator_entrance_door_view1.jpg",
+   "blueprint_room": "ELEVATOR ENTRANCE",
+   "video_time_s": 0.4
+  },
+  {
+   "file": "01_reference_frames/01_elevator_entrance_door/01_elevator_entrance_door_view2.jpg",
+   "blueprint_room": "ELEVATOR ENTRANCE",
+   "video_time_s": 1.4
+  },
+  {
+   "file": "01_reference_frames/02_living_area_blue_sofa_corner/02_living_area_blue_sofa_corner_view1.jpg",
+   "blueprint_room": "LIVING AREA",
+   "video_time_s": 4.6
+  },
+  {
+   "file": "01_reference_frames/02_living_area_blue_sofa_corner/02_living_area_blue_sofa_corner_view2.jpg",
+   "blueprint_room": "LIVING AREA",
+   "video_time_s": 5.4
+  },
+  {
+   "file": "01_reference_frames/02_living_area_blue_sofa_corner/02_living_area_blue_sofa_corner_view3.jpg",
+   "blueprint_room": "LIVING AREA",
+   "video_time_s": 7.0
+  },
+  {
+   "file": "01_reference_frames/03_living_dining_wide/03_living_dining_wide_view1.jpg",
+   "blueprint_room": "LIVING AREA + DINING AREA",
+   "video_time_s": 8.6
+  },
+  {
+   "file": "01_reference_frames/03_living_dining_wide/03_living_dining_wide_view2.jpg",
+   "blueprint_room": "LIVING AREA + DINING AREA",
+   "video_time_s": 9.6
+  },
+  {
+   "file": "01_reference_frames/03_living_dining_wide/03_living_dining_wide_view3.jpg",
+   "blueprint_room": "LIVING AREA + DINING AREA",
+   "video_time_s": 10.4
+  },
+  {
+   "file": "01_reference_frames/04_kitchen_counter_dining/04_kitchen_counter_dining_view1.jpg",
+   "blueprint_room": "KITCHEN + DINING AREA",
+   "video_time_s": 11.6
+  },
+  {
+   "file": "01_reference_frames/04_kitchen_counter_dining/04_kitchen_counter_dining_view2.jpg",
+   "blueprint_room": "KITCHEN + DINING AREA",
+   "video_time_s": 12.4
+  },
+  {
+   "file": "01_reference_frames/04_kitchen_counter_dining/04_kitchen_counter_dining_view3.jpg",
+   "blueprint_room": "KITCHEN + DINING AREA",
+   "video_time_s": 13.4
+  },
+  {
+   "file": "01_reference_frames/05_main_door_yellow_arch_inside/05_main_door_yellow_arch_inside_view1.jpg",
+   "blueprint_room": "ELEVATOR ENTRANCE (inside view of main door)",
+   "video_time_s": 15.6
+  },
+  {
+   "file": "01_reference_frames/05_main_door_yellow_arch_inside/05_main_door_yellow_arch_inside_view2.jpg",
+   "blueprint_room": "ELEVATOR ENTRANCE (inside view of main door)",
+   "video_time_s": 16.6
+  },
+  {
+   "file": "01_reference_frames/06_living_area_yellow_sofa_pegboard_wall/06_living_area_yellow_sofa_pegboard_wall_view1.jpg",
+   "blueprint_room": "LIVING AREA",
+   "video_time_s": 18.4
+  },
+  {
+   "file": "01_reference_frames/06_living_area_yellow_sofa_pegboard_wall/06_living_area_yellow_sofa_pegboard_wall_view2.jpg",
+   "blueprint_room": "LIVING AREA",
+   "video_time_s": 19.2
+  },
+  {
+   "file": "01_reference_frames/06_living_area_yellow_sofa_pegboard_wall/06_living_area_yellow_sofa_pegboard_wall_view3.jpg",
+   "blueprint_room": "LIVING AREA",
+   "video_time_s": 20.0
+  },
+  {
+   "file": "01_reference_frames/07_laundry_entry/07_laundry_entry_view1.jpg",
+   "blueprint_room": "LAUNDRY",
+   "video_time_s": 21.4
+  },
+  {
+   "file": "01_reference_frames/08_laundry/08_laundry_view1.jpg",
+   "blueprint_room": "LAUNDRY",
+   "video_time_s": 21.6
+  },
+  {
+   "file": "01_reference_frames/08_laundry/08_laundry_view2.jpg",
+   "blueprint_room": "LAUNDRY",
+   "video_time_s": 23.4
+  },
+  {
+   "file": "01_reference_frames/09_living_gym_side_overview/09_living_gym_side_overview_view1.jpg",
+   "blueprint_room": "LIVING AREA / GYM AREA side",
+   "video_time_s": 23.6
+  },
+  {
+   "file": "01_reference_frames/09_living_gym_side_overview/09_living_gym_side_overview_view2.jpg",
+   "blueprint_room": "LIVING AREA / GYM AREA side",
+   "video_time_s": 25.2
+  },
+  {
+   "file": "01_reference_frames/10_living_yellow_sectional_tv_wall/10_living_yellow_sectional_tv_wall_view1.jpg",
+   "blueprint_room": "LIVING AREA",
+   "video_time_s": 25.0
+  },
+  {
+   "file": "01_reference_frames/10_living_yellow_sectional_tv_wall/10_living_yellow_sectional_tv_wall_view2.jpg",
+   "blueprint_room": "LIVING AREA",
+   "video_time_s": 25.8
+  },
+  {
+   "file": "01_reference_frames/10_living_yellow_sectional_tv_wall/10_living_yellow_sectional_tv_wall_view3.jpg",
+   "blueprint_room": "LIVING AREA",
+   "video_time_s": 26.6
+  },
+  {
+   "file": "01_reference_frames/11_kitchen_island_dining_far_wall/11_kitchen_island_dining_far_wall_view1.jpg",
+   "blueprint_room": "KITCHEN + DINING AREA",
+   "video_time_s": 27.4
+  },
+  {
+   "file": "01_reference_frames/11_kitchen_island_dining_far_wall/11_kitchen_island_dining_far_wall_view2.jpg",
+   "blueprint_room": "KITCHEN + DINING AREA",
+   "video_time_s": 28.2
+  },
+  {
+   "file": "01_reference_frames/12_door_to_external_den/12_door_to_external_den_view1.jpg",
+   "blueprint_room": "door from KITCHEN/DINING to EXTERNAL DEN",
+   "video_time_s": 29.2
+  },
+  {
+   "file": "01_reference_frames/13_external_den_grass_mural/13_external_den_grass_mural_view1.jpg",
+   "blueprint_room": "EXTERNAL DEN",
+   "video_time_s": 30.2
+  },
+  {
+   "file": "01_reference_frames/13_external_den_grass_mural/13_external_den_grass_mural_view2.jpg",
+   "blueprint_room": "EXTERNAL DEN",
+   "video_time_s": 31.0
+  },
+  {
+   "file": "01_reference_frames/13_external_den_grass_mural/13_external_den_grass_mural_view3.jpg",
+   "blueprint_room": "EXTERNAL DEN",
+   "video_time_s": 31.8
+  },
+  {
+   "file": "01_reference_frames/14_external_den_far_end_sauna_door/14_external_den_far_end_sauna_door_view1.jpg",
+   "blueprint_room": "EXTERNAL DEN (sauna end)",
+   "video_time_s": 34.4
+  },
+  {
+   "file": "01_reference_frames/15_bedroom_corridor_mural/15_bedroom_corridor_mural_view1.jpg",
+   "blueprint_room": "long CORRIDOR beside bedrooms",
+   "video_time_s": 36.4
+  },
+  {
+   "file": "01_reference_frames/15_bedroom_corridor_mural/15_bedroom_corridor_mural_view2.jpg",
+   "blueprint_room": "long CORRIDOR beside bedrooms",
+   "video_time_s": 37.2
+  },
+  {
+   "file": "01_reference_frames/15_bedroom_corridor_mural/15_bedroom_corridor_mural_view3.jpg",
+   "blueprint_room": "long CORRIDOR beside bedrooms",
+   "video_time_s": 38.2
+  },
+  {
+   "file": "01_reference_frames/16_girls_bedroom/16_girls_bedroom_view1.jpg",
+   "blueprint_room": "GIRLS' BEDROOM",
+   "video_time_s": 40.0
+  },
+  {
+   "file": "01_reference_frames/16_girls_bedroom/16_girls_bedroom_view2.jpg",
+   "blueprint_room": "GIRLS' BEDROOM",
+   "video_time_s": 41.0
+  },
+  {
+   "file": "01_reference_frames/16_girls_bedroom/16_girls_bedroom_view3.jpg",
+   "blueprint_room": "GIRLS' BEDROOM",
+   "video_time_s": 42.6
+  },
+  {
+   "file": "01_reference_frames/17_boys_bedroom_door/17_boys_bedroom_door_view1.jpg",
+   "blueprint_room": "BOYS' BEDROOM",
+   "video_time_s": 43.6
+  },
+  {
+   "file": "01_reference_frames/17_boys_bedroom_door/17_boys_bedroom_door_view2.jpg",
+   "blueprint_room": "BOYS' BEDROOM",
+   "video_time_s": 44.8
+  },
+  {
+   "file": "01_reference_frames/18_boys_bedroom/18_boys_bedroom_view1.jpg",
+   "blueprint_room": "BOYS' BEDROOM",
+   "video_time_s": 45.6
+  },
+  {
+   "file": "01_reference_frames/18_boys_bedroom/18_boys_bedroom_view2.jpg",
+   "blueprint_room": "BOYS' BEDROOM",
+   "video_time_s": 47.2
+  },
+  {
+   "file": "01_reference_frames/18_boys_bedroom/18_boys_bedroom_view3.jpg",
+   "blueprint_room": "BOYS' BEDROOM",
+   "video_time_s": 48.2
+  },
+  {
+   "file": "01_reference_frames/19_storage_room/19_storage_room_view1.jpg",
+   "blueprint_room": "STORAGE ROOM",
+   "video_time_s": 49.8
+  },
+  {
+   "file": "01_reference_frames/19_storage_room/19_storage_room_view2.jpg",
+   "blueprint_room": "STORAGE ROOM",
+   "video_time_s": 51.6
+  },
+  {
+   "file": "01_reference_frames/19_storage_room/19_storage_room_view3.jpg",
+   "blueprint_room": "STORAGE ROOM",
+   "video_time_s": 52.8
+  },
+  {
+   "file": "01_reference_frames/20_activity_area/20_activity_area_view1.jpg",
+   "blueprint_room": "ACTIVITY AREA",
+   "video_time_s": 53.4
+  },
+  {
+   "file": "01_reference_frames/20_activity_area/20_activity_area_view2.jpg",
+   "blueprint_room": "ACTIVITY AREA",
+   "video_time_s": 55.4
+  },
+  {
+   "file": "01_reference_frames/20_activity_area/20_activity_area_view3.jpg",
+   "blueprint_room": "ACTIVITY AREA",
+   "video_time_s": 57.0
+  },
+  {
+   "file": "01_reference_frames/21_confession_room/21_confession_room_view1.jpg",
+   "blueprint_room": "CONFESSION ROOM",
+   "video_time_s": 58.8
+  },
+  {
+   "file": "01_reference_frames/21_confession_room/21_confession_room_view2.jpg",
+   "blueprint_room": "CONFESSION ROOM",
+   "video_time_s": 60.2
+  },
+  {
+   "file": "01_reference_frames/22_big_brother_eye_logo/22_big_brother_eye_logo_view1.jpg",
+   "blueprint_room": "CONFESSION ROOM (Big Brother eye wall)",
+   "video_time_s": 61.0
+  },
+  {
+   "file": "01_reference_frames/22_big_brother_eye_logo/22_big_brother_eye_logo_view2.jpg",
+   "blueprint_room": "CONFESSION ROOM (Big Brother eye wall)",
+   "video_time_s": 62.8
+  },
+  {
+   "file": "01_reference_frames/22_big_brother_eye_logo/22_big_brother_eye_logo_view3.jpg",
+   "blueprint_room": "CONFESSION ROOM (Big Brother eye wall)",
+   "video_time_s": 63.6
+  }
+ ],
+ "texture_swatches": [
+  {
+   "file": "02_texture_swatches/living_area__floor_wood_planks.jpg",
+   "room": "LIVING AREA",
+   "surface": "floor wood planks"
+  },
+  {
+   "file": "02_texture_swatches/living_area__ceiling_black_with_led_light_panels.jpg",
+   "room": "LIVING AREA",
+   "surface": "ceiling black with led light panels"
+  },
+  {
+   "file": "02_texture_swatches/living_area__wall_tan_pegboard_dots.jpg",
+   "room": "LIVING AREA",
+   "surface": "wall tan pegboard dots"
+  },
+  {
+   "file": "02_texture_swatches/living_area__wall_blue_pegboard_panel.jpg",
+   "room": "LIVING AREA",
+   "surface": "wall blue pegboard panel"
+  },
+  {
+   "file": "02_texture_swatches/living_area__rug_multicolor_stripes.jpg",
+   "room": "LIVING AREA",
+   "surface": "rug multicolor stripes"
+  },
+  {
+   "file": "02_texture_swatches/living_area__sofa_yellow_fabric.jpg",
+   "room": "LIVING AREA",
+   "surface": "sofa yellow fabric"
+  },
+  {
+   "file": "02_texture_swatches/elevator_entrance__yellow_arch_door_full.jpg",
+   "room": "ELEVATOR ENTRANCE",
+   "surface": "yellow arch door full"
+  },
+  {
+   "file": "02_texture_swatches/elevator_entrance__capiz_lattice_side_panel.jpg",
+   "room": "ELEVATOR ENTRANCE",
+   "surface": "capiz lattice side panel"
+  },
+  {
+   "file": "02_texture_swatches/laundry__wall_gray_concrete.jpg",
+   "room": "LAUNDRY",
+   "surface": "wall gray concrete"
+  },
+  {
+   "file": "02_texture_swatches/external_den__wall_mural_palm_trees_nipa_hut.jpg",
+   "room": "EXTERNAL DEN",
+   "surface": "wall mural palm trees nipa hut"
+  },
+  {
+   "file": "02_texture_swatches/external_den__floor_artificial_grass.jpg",
+   "room": "EXTERNAL DEN",
+   "surface": "floor artificial grass"
+  },
+  {
+   "file": "02_texture_swatches/corridor__wall_mural_beach_tropical.jpg",
+   "room": "CORRIDOR",
+   "surface": "wall mural beach tropical"
+  },
+  {
+   "file": "02_texture_swatches/girls_bedroom__wall_mirror_with_bulb_lights.jpg",
+   "room": "GIRLS BEDROOM",
+   "surface": "wall mirror with bulb lights"
+  },
+  {
+   "file": "02_texture_swatches/girls_bedroom__floor_gray_wood.jpg",
+   "room": "GIRLS BEDROOM",
+   "surface": "floor gray wood"
+  },
+  {
+   "file": "02_texture_swatches/storage_room__blue_door.jpg",
+   "room": "STORAGE ROOM",
+   "surface": "blue door"
+  },
+  {
+   "file": "02_texture_swatches/storage_room__wall_pink.jpg",
+   "room": "STORAGE ROOM",
+   "surface": "wall pink"
+  },
+  {
+   "file": "02_texture_swatches/storage_room__rug_green_white_stripes.jpg",
+   "room": "STORAGE ROOM",
+   "surface": "rug green white stripes"
+  },
+  {
+   "file": "02_texture_swatches/activity_area__wall_lime_green_over_orange.jpg",
+   "room": "ACTIVITY AREA",
+   "surface": "wall lime green over orange"
+  },
+  {
+   "file": "02_texture_swatches/activity_area__wooden_door.jpg",
+   "room": "ACTIVITY AREA",
+   "surface": "wooden door"
+  },
+  {
+   "file": "02_texture_swatches/activity_area__floor_white_gray.jpg",
+   "room": "ACTIVITY AREA",
+   "surface": "floor white gray"
+  },
+  {
+   "file": "02_texture_swatches/confession_room__wall_woven_rattan_panels.jpg",
+   "room": "CONFESSION ROOM",
+   "surface": "wall woven rattan panels"
+  }
+ ]
+}

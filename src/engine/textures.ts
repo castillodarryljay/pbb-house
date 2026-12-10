@@ -3,9 +3,20 @@ import * as THREE from 'three';
 export const PBB_EYE_LOGO_PATH =
   '/assets/aistudio/Pinoy_Big_Brother_eye__2025_.svg_e8903a32.png';
 
+export const PBB_SWATCH_URLS = {
+  woodPlanks: '/textures/pbb/living_area__floor_wood_planks.jpg',
+  capizLattice: '/textures/pbb/elevator_entrance__capiz_lattice_side_panel.jpg',
+  grayConcrete: '/textures/pbb/laundry__wall_gray_concrete.jpg',
+  artificialGrass: '/textures/pbb/external_den__floor_artificial_grass.jpg',
+  grayWoodFloor: '/textures/pbb/girls_bedroom__floor_gray_wood.jpg',
+  storageRug: '/textures/pbb/storage_room__rug_green_white_stripes.jpg',
+  wovenRattan: '/textures/pbb/confession_room__wall_woven_rattan_panels.jpg',
+} as const;
+
 export interface ProceduralTextureBank {
   oakColor: THREE.CanvasTexture;
   oakBump: THREE.CanvasTexture;
+  oakRoughness: THREE.CanvasTexture;
   terrazzoColor: THREE.CanvasTexture;
   terrazzoBump: THREE.CanvasTexture;
   deckColor: THREE.CanvasTexture;
@@ -16,9 +27,11 @@ export interface ProceduralTextureBank {
   controlTileColor: THREE.CanvasTexture;
   bathTileColor: THREE.CanvasTexture;
   bedroomFloorColor: THREE.CanvasTexture;
+  bedroomFloorBump: THREE.CanvasTexture;
   slatWoodColor: THREE.CanvasTexture;
   slatWoodBump: THREE.CanvasTexture;
   fabricColor: THREE.CanvasTexture;
+  fabricBump: THREE.CanvasTexture;
   plasterBump: THREE.CanvasTexture;
   denMuralColor: THREE.CanvasTexture;
   corridorMuralColor: THREE.CanvasTexture;
@@ -27,6 +40,7 @@ export interface ProceduralTextureBank {
   storageRugColor: THREE.CanvasTexture;
   shadeSailColor: THREE.CanvasTexture;
   pegboardColor: THREE.CanvasTexture;
+  pegboardBump: THREE.CanvasTexture;
   blueGridWallColor: THREE.CanvasTexture;
   capizScreenColor: THREE.CanvasTexture;
   stripedRugColor: THREE.CanvasTexture;
@@ -34,8 +48,15 @@ export interface ProceduralTextureBank {
   mintStripeWallColor: THREE.CanvasTexture;
   fiestaValanceColor: THREE.CanvasTexture;
   venetianGreyColor: THREE.CanvasTexture;
+  venetianBump: THREE.CanvasTexture;
   rollUpShutterColor: THREE.CanvasTexture;
   drinkFridgeColor: THREE.CanvasTexture;
+  rattanWeaveColor: THREE.CanvasTexture;
+  rattanWeaveBump: THREE.CanvasTexture;
+  activityWallColor: THREE.CanvasTexture;
+  pilipinasSignColor: THREE.CanvasTexture;
+  laundryArtColor: THREE.CanvasTexture;
+  contactShadowTex: THREE.CanvasTexture;
   pbbEyeTexture: THREE.Texture;
   tvCanvas: HTMLCanvasElement;
   tvTexture: THREE.CanvasTexture;
@@ -68,6 +89,68 @@ function finalizeTexture(
   tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   tex.needsUpdate = true;
   return tex;
+}
+
+/**
+ * Hybrid Photorealistic Swatch Compositor:
+ * Renders a crisp high-res procedural PBR base immediately (0ms offline-safe),
+ * then blends the real staged PBB photo swatch on top using a clean center-crop
+ * and optional 2x2 seamless mirror tiling to preserve real surface grain & color
+ * without video-crop seams or perspective distortion.
+ */
+function blendUploadedSwatch(
+  canvas: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D,
+  tex: THREE.CanvasTexture,
+  url: string,
+  options: {
+    alpha: number;
+    mirrorTile?: boolean;
+    cropInset?: number;
+    destRect?: [number, number, number, number];
+    postDraw?: () => void;
+  },
+): void {
+  if (typeof Image === 'undefined') return;
+  const img = new Image();
+  img.onload = () => {
+    if (!img.naturalWidth || !img.naturalHeight) return;
+    const inset = options.cropInset ?? 0.08;
+    const sx = Math.floor(img.naturalWidth * inset);
+    const sy = Math.floor(img.naturalHeight * inset);
+    const sw = Math.max(1, Math.floor(img.naturalWidth * (1 - inset * 2)));
+    const sh = Math.max(1, Math.floor(img.naturalHeight * (1 - inset * 2)));
+    const [dx, dy, dw, dh] = options.destRect ?? [0, 0, canvas.width, canvas.height];
+
+    ctx.save();
+    ctx.globalAlpha = options.alpha;
+    if (options.mirrorTile) {
+      const hw = dw * 0.5;
+      const hh = dh * 0.5;
+      const tiles: Array<[number, number, number, number]> = [
+        [dx, dy, 1, 1],
+        [dx + dw, dy, -1, 1],
+        [dx, dy + dh, 1, -1],
+        [dx + dw, dy + dh, -1, -1],
+      ];
+      for (const [tx, ty, scaleX, scaleY] of tiles) {
+        ctx.save();
+        ctx.translate(tx, ty);
+        ctx.scale(scaleX, scaleY);
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, hw, hh);
+        ctx.restore();
+      }
+    } else {
+      ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+    }
+    ctx.restore();
+    options.postDraw?.();
+    tex.needsUpdate = true;
+  };
+  img.onerror = () => {
+    // Keep high-res procedural PBR base seamlessly if offline before cache warm
+  };
+  img.src = url;
 }
 
 // Cached loaded 2025 PBB Eye image for painting onto the 85" Living Area Broadcast TV
@@ -239,41 +322,67 @@ export function createProceduralTextureBank(
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const all: THREE.Texture[] = [];
 
-  // 1. Warm Architectural Oak Wood Planks (Color + Bump)
+  // 1. Rich Warm Honey-Amber Oak Wood Planks (Color + Bump + Roughness, blended with living_area__floor_wood_planks.jpg!)
   const [oakC, oakCtx] = makeCanvas(512, 512);
   const [oakB, oakBCtx] = makeCanvas(512, 512);
-  oakCtx.fillStyle = '#c8a67c';
+  const [oakR, oakRCtx] = makeCanvas(512, 512);
+  oakCtx.fillStyle = '#c48d48';
   oakCtx.fillRect(0, 0, 512, 512);
   oakBCtx.fillStyle = '#808080';
   oakBCtx.fillRect(0, 0, 512, 512);
+  oakRCtx.fillStyle = '#707070'; // Satin finish baseline
+  oakRCtx.fillRect(0, 0, 512, 512);
 
   const plankH = 64;
+  const drawOakJoints = (alpha = 0.45) => {
+    oakCtx.strokeStyle = `rgba(88, 52, 22, ${alpha})`;
+    oakCtx.lineWidth = 2;
+    for (let row = 0; row < 8; row++) {
+      const y = row * plankH;
+      const offset = (row % 2) * 140;
+      for (let col = -1; col < 3; col++) {
+        const x = col * 256 + offset;
+        oakCtx.strokeRect(x, y, 256, plankH);
+      }
+    }
+  };
   for (let row = 0; row < 8; row++) {
     const y = row * plankH;
     const offset = (row % 2) * 140;
     for (let col = -1; col < 3; col++) {
       const x = col * 256 + offset;
-      const shade = ((row * 17 + col * 31) % 18) - 9;
-      oakCtx.fillStyle = `rgb(${198 + shade}, ${160 + shade}, ${118 + shade})`;
+      const shade = ((row * 17 + col * 31) % 24) - 12;
+      oakCtx.fillStyle = `rgb(${198 + shade}, ${144 + Math.round(shade * 0.85)}, ${78 + Math.round(shade * 0.65)})`;
       oakCtx.fillRect(x + 1, y + 1, 254, plankH - 2);
-      for (let g = 0; g < 16; g++) {
+      const roughShade = 102 + ((row * 13 + col * 19) % 28);
+      oakRCtx.fillStyle = `rgb(${roughShade}, ${roughShade}, ${roughShade})`;
+      oakRCtx.fillRect(x + 1, y + 1, 254, plankH - 2);
+      for (let g = 0; g < 18; g++) {
         const gy = y + 3 + ((g * 7 + row * 3) % (plankH - 6));
-        oakCtx.fillStyle = g % 2 === 0 ? 'rgba(120,82,48,0.11)' : 'rgba(245,224,195,0.1)';
+        oakCtx.fillStyle = g % 2 === 0 ? 'rgba(116,66,24,0.14)' : 'rgba(255,222,168,0.12)';
         oakCtx.fillRect(x + 2, gy, 252, 1.5);
-        oakBCtx.fillStyle = g % 2 === 0 ? 'rgba(60,60,60,0.22)' : 'rgba(185,185,185,0.18)';
+        oakBCtx.fillStyle = g % 2 === 0 ? 'rgba(54,54,54,0.26)' : 'rgba(194,194,194,0.22)';
         oakBCtx.fillRect(x + 2, gy, 252, 1.5);
       }
-      oakCtx.strokeStyle = 'rgba(84, 58, 34, 0.45)';
-      oakCtx.lineWidth = 2;
-      oakCtx.strokeRect(x, y, 256, plankH);
       oakBCtx.strokeStyle = '#181818';
       oakBCtx.lineWidth = 3;
       oakBCtx.strokeRect(x, y, 256, plankH);
+      oakRCtx.strokeStyle = '#dcdcdc'; // Matte seams
+      oakRCtx.lineWidth = 3;
+      oakRCtx.strokeRect(x, y, 256, plankH);
     }
   }
+  drawOakJoints(0.45);
   const oakColor = finalizeTexture(oakC, 4, 4, true, aniso);
   const oakBump = finalizeTexture(oakB, 4, 4, false, aniso);
-  all.push(oakColor, oakBump);
+  const oakRoughness = finalizeTexture(oakR, 4, 4, false, aniso);
+  blendUploadedSwatch(oakC, oakCtx, oakColor, PBB_SWATCH_URLS.woodPlanks, {
+    alpha: 0.44,
+    mirrorTile: true,
+    cropInset: 0.06,
+    postDraw: () => drawOakJoints(0.32),
+  });
+  all.push(oakColor, oakBump, oakRoughness);
 
   // 2. Light Architectural Terrazzo / Polished Concrete Tile
   const [terC, terCtx] = makeCanvas(512, 512);
@@ -339,6 +448,11 @@ export function createProceduralTextureBank(
   }
   const deckColor = finalizeTexture(deckC, 4, 8, true, aniso);
   const deckBump = finalizeTexture(deckB, 4, 8, false, aniso);
+  blendUploadedSwatch(deckC, deckCtx, deckColor, PBB_SWATCH_URLS.artificialGrass, {
+    alpha: 0.48,
+    mirrorTile: true,
+    cropInset: 0.08,
+  });
   all.push(deckColor, deckBump);
 
   // 4. Warm Cedar Sauna Slats
@@ -423,18 +537,55 @@ export function createProceduralTextureBank(
   const bathTileColor = finalizeTexture(bathC, 5, 4, true, aniso);
   all.push(bathTileColor);
 
-  // 9. Clean Matte Warm-Grey Bedroom Floor (matching Girls' & Boys' bedrooms in video!)
-  const [bedFC, bedFCtx] = makeCanvas(256, 256);
-  bedFCtx.fillStyle = '#b9b4ab';
-  bedFCtx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 400; i++) {
-    bedFCtx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(60,55,50,0.05)';
-    bedFCtx.fillRect((i * 47) % 256, (i * 89) % 256, 3, 3);
+  // 9. Warm-Gray Wood Plank Bedroom Floor (Girls' & Boys' bedrooms — blended with girls_bedroom__floor_gray_wood.jpg!)
+  const [bedFC, bedFCtx] = makeCanvas(512, 512);
+  const [bedFB, bedFBCtx] = makeCanvas(512, 512);
+  bedFCtx.fillStyle = '#9a948a';
+  bedFCtx.fillRect(0, 0, 512, 512);
+  bedFBCtx.fillStyle = '#808080';
+  bedFBCtx.fillRect(0, 0, 512, 512);
+  const bPlankH = 64;
+  const drawBedPlankSeams = (alpha = 0.34) => {
+    bedFCtx.strokeStyle = `rgba(56, 52, 48, ${alpha})`;
+    bedFCtx.lineWidth = 2;
+    for (let row = 0; row < 8; row++) {
+      const y = row * bPlankH;
+      const off = (row % 2) * 128;
+      for (let col = -1; col < 3; col++) {
+        bedFCtx.strokeRect(col * 256 + off, y, 256, bPlankH);
+      }
+    }
+  };
+  for (let row = 0; row < 8; row++) {
+    const y = row * bPlankH;
+    const off = (row % 2) * 128;
+    for (let col = -1; col < 3; col++) {
+      const x = col * 256 + off;
+      const sh = ((row * 19 + col * 29) % 18) - 9;
+      bedFCtx.fillStyle = `rgb(${156 + sh}, ${150 + sh}, ${141 + sh})`;
+      bedFCtx.fillRect(x + 1, y + 1, 254, bPlankH - 2);
+      for (let g = 0; g < 14; g++) {
+        const gy = y + 4 + ((g * 9 + row * 5) % (bPlankH - 8));
+        bedFCtx.fillStyle = g % 2 === 0 ? 'rgba(72,66,58,0.11)' : 'rgba(220,214,205,0.09)';
+        bedFCtx.fillRect(x + 2, gy, 252, 1.5);
+        bedFBCtx.fillStyle = g % 2 === 0 ? 'rgba(60,60,60,0.22)' : 'rgba(186,186,186,0.18)';
+        bedFBCtx.fillRect(x + 2, gy, 252, 1.5);
+      }
+      bedFBCtx.strokeStyle = '#202020';
+      bedFBCtx.lineWidth = 3;
+      bedFBCtx.strokeRect(x, y, 256, bPlankH);
+    }
   }
-  bedFCtx.strokeStyle = 'rgba(90, 86, 80, 0.16)';
-  bedFCtx.strokeRect(1, 1, 254, 254);
-  const bedroomFloorColor = finalizeTexture(bedFC, 5, 6, true, aniso);
-  all.push(bedroomFloorColor);
+  drawBedPlankSeams(0.34);
+  const bedroomFloorColor = finalizeTexture(bedFC, 4, 5, true, aniso);
+  const bedroomFloorBump = finalizeTexture(bedFB, 4, 5, false, aniso);
+  blendUploadedSwatch(bedFC, bedFCtx, bedroomFloorColor, PBB_SWATCH_URLS.grayWoodFloor, {
+    alpha: 0.46,
+    mirrorTile: true,
+    cropInset: 0.08,
+    postDraw: () => drawBedPlankSeams(0.28),
+  });
+  all.push(bedroomFloorColor, bedroomFloorBump);
 
   // 10. Acoustic Fluted Wood Slats
   const [slatC, slatCtx] = makeCanvas(256, 256);
@@ -455,20 +606,28 @@ export function createProceduralTextureBank(
   const slatWoodBump = finalizeTexture(slatB, 4, 2, false, aniso);
   all.push(slatWoodColor, slatWoodBump);
 
-  // 11. Woven Fabric Upholstery
+  // 11. Woven Fabric Upholstery (Color + Linen Weave Bump)
   const [fabC, fabCtx] = makeCanvas(128, 128);
+  const [fabB, fabBCtx] = makeCanvas(128, 128);
   fabCtx.fillStyle = '#ece6dc';
   fabCtx.fillRect(0, 0, 128, 128);
+  fabBCtx.fillStyle = '#808080';
+  fabBCtx.fillRect(0, 0, 128, 128);
   for (let y = 0; y < 128; y += 4) {
-    fabCtx.fillStyle = y % 8 === 0 ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.06)';
+    fabCtx.fillStyle = y % 8 === 0 ? 'rgba(0,0,0,0.045)' : 'rgba(255,255,255,0.065)';
     fabCtx.fillRect(0, y, 128, 2);
+    fabBCtx.fillStyle = y % 8 === 0 ? '#606060' : '#a8a8a8';
+    fabBCtx.fillRect(0, y, 128, 2);
   }
   for (let x = 0; x < 128; x += 4) {
-    fabCtx.fillStyle = x % 8 === 0 ? 'rgba(0,0,0,0.035)' : 'rgba(255,255,255,0.04)';
+    fabCtx.fillStyle = x % 8 === 0 ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.05)';
     fabCtx.fillRect(x, 0, 2, 128);
+    fabBCtx.fillStyle = x % 8 === 0 ? 'rgba(50,50,50,0.45)' : 'rgba(215,215,215,0.45)';
+    fabBCtx.fillRect(x, 0, 2, 128);
   }
   const fabricColor = finalizeTexture(fabC, 6, 6, true, aniso);
-  all.push(fabricColor);
+  const fabricBump = finalizeTexture(fabB, 6, 6, false, aniso);
+  all.push(fabricColor, fabricBump);
 
   // 12. Subtle Architectural Plaster Micro-Bump
   const [plB, plBCtx] = makeCanvas(256, 256);
@@ -629,58 +788,71 @@ export function createProceduralTextureBank(
   const denMuralColor = finalizeTexture(dmC, 1, 1, true, aniso, true);
   all.push(denMuralColor);
 
-  // 14. Main Corridor Tropical Philippine Mural (matching frames 00:00, 00:01, 00:06!)
+  // 14. Main Corridor Tropical Philippine Mural (richer ocean/mountain/sun/palm art matching 15_bedroom_corridor_mural_view1.jpg!)
   const [cmC, cmCtx] = makeCanvas(1024, 256);
   const corGrad = cmCtx.createLinearGradient(0, 0, 0, 256);
-  corGrad.addColorStop(0, '#1359a6');
-  corGrad.addColorStop(0.42, '#2d8ec8');
-  corGrad.addColorStop(0.7, '#75c4dd');
-  corGrad.addColorStop(1, '#98cc26');
+  corGrad.addColorStop(0, '#0f4c94');
+  corGrad.addColorStop(0.38, '#1e7cc0');
+  corGrad.addColorStop(0.68, '#62bddb');
+  corGrad.addColorStop(1, '#92c822');
   cmCtx.fillStyle = corGrad;
   cmCtx.fillRect(0, 0, 1024, 256);
 
-  // Golden sun + stylized coral/blue mountain hills
+  // Stylized sky cloud ribbons
+  cmCtx.fillStyle = 'rgba(244, 250, 255, 0.34)';
+  cmCtx.beginPath();
+  cmCtx.ellipse(420, 50, 110, 18, 0, 0, Math.PI * 2);
+  cmCtx.ellipse(860, 44, 96, 15, 0, 0, Math.PI * 2);
+  cmCtx.fill();
+
+  // Golden sun with subtle halo
+  cmCtx.fillStyle = 'rgba(250, 204, 21, 0.25)';
+  cmCtx.beginPath();
+  cmCtx.arc(160, 68, 52, 0, Math.PI * 2);
+  cmCtx.fill();
   cmCtx.fillStyle = '#facc15';
   cmCtx.beginPath();
   cmCtx.arc(160, 68, 34, 0, Math.PI * 2);
   cmCtx.fill();
 
-  cmCtx.fillStyle = '#1d6ec2';
+  // Layered turquoise/emerald Philippine mountain silhouettes
+  cmCtx.fillStyle = '#185ba8';
   cmCtx.beginPath();
-  cmCtx.moveTo(220, 196);
-  cmCtx.lineTo(360, 88);
-  cmCtx.lineTo(500, 196);
+  cmCtx.moveTo(190, 196);
+  cmCtx.lineTo(360, 76);
+  cmCtx.lineTo(525, 196);
   cmCtx.closePath();
   cmCtx.fill();
 
-  cmCtx.fillStyle = '#2680b8';
+  cmCtx.fillStyle = '#1f7a8c';
   cmCtx.beginPath();
-  cmCtx.moveTo(640, 196);
-  cmCtx.lineTo(790, 96);
-  cmCtx.lineTo(940, 196);
+  cmCtx.moveTo(610, 196);
+  cmCtx.lineTo(790, 86);
+  cmCtx.lineTo(960, 196);
   cmCtx.closePath();
   cmCtx.fill();
 
-  // Bright lime green lower corridor dado band (seen clearly in video 00:00–00:06)
+  // Bright lime green lower corridor dado band + tropical foliage hills
   cmCtx.fillStyle = '#97ca24';
-  cmCtx.fillRect(0, 182, 1024, 74);
-  cmCtx.fillStyle = '#257a3b';
+  cmCtx.fillRect(0, 180, 1024, 76);
+  cmCtx.fillStyle = '#227439';
   cmCtx.beginPath();
-  cmCtx.ellipse(420, 184, 150, 22, 0, 0, Math.PI * 2);
-  cmCtx.ellipse(830, 184, 140, 20, 0, 0, Math.PI * 2);
+  cmCtx.ellipse(420, 182, 155, 24, 0, 0, Math.PI * 2);
+  cmCtx.ellipse(830, 182, 145, 22, 0, 0, Math.PI * 2);
   cmCtx.fill();
 
-  // Corridor palm trees & Bahay Kubo silhouette
-  drawIllustratedPalm(cmCtx, 280, 206, 145, 22, 0.92);
-  drawIllustratedPalm(cmCtx, 720, 206, 150, -18, 0.95);
-  // Warm golden hut roof peek
+  // Corridor palm trees & warm Bahay Kubo silhouette
+  drawIllustratedPalm(cmCtx, 280, 206, 148, 22, 0.94);
+  drawIllustratedPalm(cmCtx, 720, 206, 152, -18, 0.96);
   cmCtx.fillStyle = '#c88d3a';
   cmCtx.beginPath();
-  cmCtx.moveTo(475, 196);
-  cmCtx.lineTo(535, 132);
-  cmCtx.lineTo(595, 196);
+  cmCtx.moveTo(472, 196);
+  cmCtx.lineTo(535, 128);
+  cmCtx.lineTo(598, 196);
   cmCtx.closePath();
   cmCtx.fill();
+  cmCtx.fillStyle = '#754e29';
+  cmCtx.fillRect(508, 166, 54, 30);
 
   const corridorMuralColor = finalizeTexture(cmC, 2, 1, true, aniso, false);
   all.push(corridorMuralColor);
@@ -728,6 +900,10 @@ export function createProceduralTextureBank(
     rugCtx.fillRect(0, y, 256, 2);
   }
   const storageRugColor = finalizeTexture(rugC, 1, 1, true, aniso, true);
+  blendUploadedSwatch(rugC, rugCtx, storageRugColor, PBB_SWATCH_URLS.storageRug, {
+    alpha: 0.44,
+    cropInset: 0.08,
+  });
   all.push(storageRugColor);
 
   // 17. External Den Overhead White Tensioned Shade Sail Canopy
@@ -829,106 +1005,179 @@ export function createProceduralTextureBank(
   tvTexture.anisotropy = aniso;
   all.push(tvTexture);
 
-  // 20. Living Area North Wall Pale-Birch Perforated Pegboard (video 00:18–00:19)
+  // 20. Living Area North Wall Warm Birch-Honey Perforated Pegboard (Color + Recessed Hole Bump, 06_living_area_yellow_sofa_pegboard_wall_view1.jpg!)
   const [pegC, pegCtx] = makeCanvas(256, 256);
-  pegCtx.fillStyle = '#e7cfa0';
+  const [pegB, pegBCtx] = makeCanvas(256, 256);
+  pegCtx.fillStyle = '#d3b47e';
   pegCtx.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 6) {
-    pegCtx.fillStyle = y % 12 === 0 ? 'rgba(175,132,74,0.08)' : 'rgba(255,248,230,0.08)';
-    pegCtx.fillRect(0, y, 256, 3);
+  pegBCtx.fillStyle = '#b8b8b8';
+  pegBCtx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 5) {
+    pegCtx.fillStyle = y % 10 === 0 ? 'rgba(155,108,52,0.1)' : 'rgba(255,244,218,0.09)';
+    pegCtx.fillRect(0, y, 256, 2.5);
   }
   for (let y = 16; y < 256; y += 32) {
     for (let x = 16; x < 256; x += 32) {
-      pegCtx.fillStyle = '#4e3c28';
+      // Soft top rim highlight + recessed dark hole
+      pegCtx.fillStyle = 'rgba(255,240,210,0.45)';
+      pegCtx.beginPath();
+      pegCtx.arc(x, y + 1.5, 6.6, 0, Math.PI * 2);
+      pegCtx.fill();
+      pegCtx.fillStyle = '#4a3520';
       pegCtx.beginPath();
       pegCtx.arc(x, y, 6.2, 0, Math.PI * 2);
       pegCtx.fill();
-      pegCtx.fillStyle = '#221a12';
+      pegCtx.fillStyle = '#1e160f';
       pegCtx.beginPath();
-      pegCtx.arc(x, y + 1, 4.4, 0, Math.PI * 2);
+      pegCtx.arc(x, y + 1, 4.5, 0, Math.PI * 2);
       pegCtx.fill();
+
+      pegBCtx.fillStyle = '#161616';
+      pegBCtx.beginPath();
+      pegBCtx.arc(x, y, 6.2, 0, Math.PI * 2);
+      pegBCtx.fill();
     }
   }
   const pegboardColor = finalizeTexture(pegC, 5, 2.6, true, aniso);
-  all.push(pegboardColor);
+  const pegboardBump = finalizeTexture(pegB, 5, 2.6, false, aniso);
+  all.push(pegboardColor, pegboardBump);
 
-  // 21. Cobalt-Blue Perforated Square Grid Wall (Gym, Living East & South accents, video 00:04–00:10, 00:24)
+  // 21. Royal-Blue Perforated Panel with Large Crisp WHITE Circular Cutouts (exact match to living_area__wall_blue_pegboard_panel.jpg & 02_living_area_blue_sofa_corner_view1.jpg!)
   const [bgC, bgCtx] = makeCanvas(256, 256);
-  bgCtx.fillStyle = '#2352c4';
+  bgCtx.fillStyle = '#2042a8';
   bgCtx.fillRect(0, 0, 256, 256);
-  for (let y = 8; y < 256; y += 24) {
-    for (let x = 8; x < 256; x += 24) {
-      bgCtx.fillStyle = '#153282';
-      bgCtx.fillRect(x, y, 13, 13);
-      bgCtx.fillStyle = 'rgba(165, 198, 255, 0.28)';
-      bgCtx.fillRect(x, y, 13, 2);
+  // Subtle panel seam sheen
+  for (let y = 0; y < 256; y += 64) {
+    bgCtx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+    bgCtx.fillRect(0, y, 256, 2);
+  }
+  for (let y = 16; y < 256; y += 32) {
+    for (let x = 16; x < 256; x += 32) {
+      // Subtle recessed rim shadow
+      bgCtx.fillStyle = '#142c78';
+      bgCtx.beginPath();
+      bgCtx.arc(x, y - 0.8, 9.2, 0, Math.PI * 2);
+      bgCtx.fill();
+      // Crisp bright white circular cutout
+      bgCtx.fillStyle = '#f2f5fa';
+      bgCtx.beginPath();
+      bgCtx.arc(x, y + 0.5, 8.2, 0, Math.PI * 2);
+      bgCtx.fill();
     }
   }
-  const blueGridWallColor = finalizeTexture(bgC, 3, 2.5, true, aniso);
+  const blueGridWallColor = finalizeTexture(bgC, 3.2, 2.6, true, aniso);
   all.push(blueGridWallColor);
 
-  // 22. Traditional Filipino Capiz-Shell Lattice Screen flanking Elevator Entrance (video 00:15–00:16)
+  // 22. Traditional Filipino Dark-Espresso Capiz-Shell Lattice Screen flanking Elevator Entrance (blended with elevator_entrance__capiz_lattice_side_panel.jpg!)
   const [capC, capCtx] = makeCanvas(256, 512);
-  capCtx.fillStyle = '#4d321c';
+  const drawCapizLatticeFrame = () => {
+    // Dark espresso outer vertical/horizontal stiles
+    capCtx.strokeStyle = '#3a2414';
+    capCtx.lineWidth = 10;
+    capCtx.strokeRect(5, 5, 246, 502);
+    // Solid dark-wood lower dado panel matching real PBB elevator entrance
+    capCtx.fillStyle = '#472c18';
+    capCtx.fillRect(8, 392, 240, 112);
+    capCtx.strokeStyle = '#2e1b0e';
+    capCtx.lineWidth = 4;
+    capCtx.strokeRect(20, 404, 216, 88);
+    // Crisp dark lattice muntins across upper Capiz shell grid
+    capCtx.fillStyle = '#3e2716';
+    const cell = 32;
+    for (let y = 8; y <= 392; y += cell) {
+      capCtx.fillRect(8, y - 2, 240, 4);
+    }
+    for (let x = 8; x <= 248; x += cell) {
+      capCtx.fillRect(x - 2, 8, 4, 384);
+    }
+  };
+  capCtx.fillStyle = '#3e2716';
   capCtx.fillRect(0, 0, 256, 512);
   const cell = 32;
-  for (let y = 8; y < 504; y += cell) {
+  for (let y = 8; y < 392; y += cell) {
     for (let x = 8; x < 248; x += cell) {
-      const shimmer = ((x * 7 + y * 13) % 18) - 9;
-      capCtx.fillStyle = `rgb(${232 + shimmer}, ${227 + shimmer}, ${214 + shimmer})`;
-      capCtx.fillRect(x + 3, y + 3, cell - 6, cell - 6);
-      capCtx.fillStyle = 'rgba(255,255,255,0.45)';
+      const shimmer = ((x * 7 + y * 13) % 20) - 10;
+      capCtx.fillStyle = `rgb(${238 + shimmer}, ${230 + shimmer}, ${210 + shimmer})`;
+      capCtx.fillRect(x + 2, y + 2, cell - 4, cell - 4);
+      capCtx.fillStyle = 'rgba(255,252,240,0.48)';
       capCtx.fillRect(x + 5, y + 5, (cell - 10) * 0.45, (cell - 10) * 0.45);
     }
   }
+  drawCapizLatticeFrame();
   const capizScreenColor = finalizeTexture(capC, 1, 1, true, aniso, true);
+  blendUploadedSwatch(capC, capCtx, capizScreenColor, PBB_SWATCH_URLS.capizLattice, {
+    alpha: 0.34,
+    cropInset: 0.08,
+    destRect: [8, 8, 240, 384],
+    postDraw: drawCapizLatticeFrame,
+  });
   all.push(capizScreenColor);
 
-  // 23. Colorful Multi-Stripe Woven Area Rug (Blue Lounge & Living Area, video 00:05, 00:18, 00:25)
+  // 23. Vivid Color-Blocked Interlocking Stripe Rug (exact match to living_area__rug_multicolor_stripes.jpg!)
   const [srC, srCtx] = makeCanvas(512, 256);
   const stripeColors = [
-    '#e8e4da',
-    '#e63946',
-    '#f4d35e',
-    '#2a9d8f',
+    '#0e7c7b',
+    '#34c785',
     '#f8f5ee',
-    '#1d4ed8',
-    '#f97316',
-    '#52b788',
-    '#e8e4da',
-    '#e76f51',
-    '#0ea5e9',
+    '#f45d22',
+    '#ec388c',
+    '#8b95a5',
     '#facc15',
-    '#15803d',
+    '#1d4ed8',
+    '#e8e4da',
+    '#16a34a',
+    '#f97316',
+    '#38bdf8',
+    '#f59e0b',
     '#f8f5ee',
     '#dc2626',
-    '#2563eb',
+    '#14b8a6',
   ];
   const sh = 256 / stripeColors.length;
   stripeColors.forEach((col, i) => {
     srCtx.fillStyle = col;
     srCtx.fillRect(0, i * sh, 512, sh + 1);
+    // Color-blocked horizontal segment shifts matching the real PBB rug
+    if (i % 3 === 1) {
+      srCtx.fillStyle = stripeColors[(i + 5) % stripeColors.length];
+      srCtx.fillRect(280, i * sh, 232, sh + 1);
+    } else if (i % 4 === 2) {
+      srCtx.fillStyle = stripeColors[(i + 9) % stripeColors.length];
+      srCtx.fillRect(0, i * sh, 185, sh + 1);
+    }
   });
-  for (let x = 0; x < 512; x += 6) {
-    srCtx.fillStyle = x % 12 === 0 ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.06)';
+  // Woven rug loop micro-texture
+  for (let x = 0; x < 512; x += 5) {
+    srCtx.fillStyle = x % 10 === 0 ? 'rgba(0,0,0,0.065)' : 'rgba(255,255,255,0.055)';
     srCtx.fillRect(x, 0, 2, 256);
   }
   const stripedRugColor = finalizeTexture(srC, 1, 1, true, aniso, true);
   all.push(stripedRugColor);
 
-  // 24. Light Grey Geometric Herringbone Welcome Rug at Elevator Entrance (video 00:04, 00:16)
-  const [hrC, hrCtx] = makeCanvas(256, 256);
-  hrCtx.fillStyle = '#dde2e7';
-  hrCtx.fillRect(0, 0, 256, 256);
-  hrCtx.strokeStyle = '#9aa6b4';
-  hrCtx.lineWidth = 4;
-  for (let y = -128; y < 384; y += 22) {
-    hrCtx.beginPath();
-    hrCtx.moveTo(0, y + 64);
-    hrCtx.lineTo(128, y);
-    hrCtx.lineTo(256, y + 64);
-    hrCtx.stroke();
+  // 24. Crisp White & Slate Concentric Geometric Diamond Welcome Rug at Elevator Entrance (02_living_area_blue_sofa_corner_view1.jpg!)
+  const [hrC, hrCtx] = makeCanvas(512, 512);
+  hrCtx.fillStyle = '#e7ebef';
+  hrCtx.fillRect(0, 0, 512, 512);
+  hrCtx.strokeStyle = '#738294';
+  hrCtx.lineWidth = 7;
+  // Concentric diamond lattice pattern
+  for (let gx = 0; gx <= 512; gx += 128) {
+    for (let gy = 0; gy <= 512; gy += 128) {
+      for (const rad of [58, 38, 18]) {
+        hrCtx.beginPath();
+        hrCtx.moveTo(gx, gy - rad);
+        hrCtx.lineTo(gx + rad, gy);
+        hrCtx.lineTo(gx, gy + rad);
+        hrCtx.lineTo(gx - rad, gy);
+        hrCtx.closePath();
+        hrCtx.stroke();
+      }
+    }
   }
+  // Crisp outer woven border
+  hrCtx.strokeStyle = '#5c6b7d';
+  hrCtx.lineWidth = 14;
+  hrCtx.strokeRect(10, 10, 492, 492);
   const herringboneRugColor = finalizeTexture(hrC, 1, 1, true, aniso, true);
   all.push(herringboneRugColor);
 
@@ -964,22 +1213,35 @@ export function createProceduralTextureBank(
   const fiestaValanceColor = finalizeTexture(fvC, 1, 1, true, aniso, true);
   all.push(fiestaValanceColor);
 
-  // 27. Moody Sage-Grey Venetian Concrete Plaster (Laundry & Bathrooms, video 00:20–00:23)
-  const [vgC, vgCtx] = makeCanvas(256, 256);
-  vgCtx.fillStyle = '#6f8280';
-  vgCtx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 160; i++) {
-    const x = (i * 53) % 256;
-    const y = (i * 97) % 256;
-    const r = 18 + (i % 34);
+  // 27. Satin Sage-Grey Venetian Concrete Plaster (Color + Trowel Bump, blended with laundry__wall_gray_concrete.jpg!)
+  const [vgC, vgCtx] = makeCanvas(512, 512);
+  const [vgB, vgBCtx] = makeCanvas(512, 512);
+  vgCtx.fillStyle = '#6c7f7c';
+  vgCtx.fillRect(0, 0, 512, 512);
+  vgBCtx.fillStyle = '#808080';
+  vgBCtx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 240; i++) {
+    const x = (i * 89) % 512;
+    const y = (i * 157) % 512;
+    const r = 24 + (i % 52);
     vgCtx.fillStyle =
-      i % 2 === 0 ? 'rgba(142, 162, 160, 0.16)' : 'rgba(66, 82, 82, 0.15)';
+      i % 2 === 0 ? 'rgba(154, 174, 170, 0.16)' : 'rgba(58, 72, 72, 0.15)';
     vgCtx.beginPath();
-    vgCtx.ellipse(x, y, r, r * 0.6, (i % 5) * 0.5, 0, Math.PI * 2);
+    vgCtx.ellipse(x, y, r, r * 0.56, (i % 5) * 0.5, 0, Math.PI * 2);
     vgCtx.fill();
+    vgBCtx.fillStyle = i % 2 === 0 ? 'rgba(205,205,205,0.14)' : 'rgba(45,45,45,0.14)';
+    vgBCtx.beginPath();
+    vgBCtx.ellipse(x, y, r * 0.8, r * 0.45, (i % 5) * 0.5, 0, Math.PI * 2);
+    vgBCtx.fill();
   }
   const venetianGreyColor = finalizeTexture(vgC, 3, 2, true, aniso);
-  all.push(venetianGreyColor);
+  const venetianBump = finalizeTexture(vgB, 3, 2, false, aniso);
+  blendUploadedSwatch(vgC, vgCtx, venetianGreyColor, PBB_SWATCH_URLS.grayConcrete, {
+    alpha: 0.45,
+    mirrorTile: true,
+    cropInset: 0.08,
+  });
+  all.push(venetianGreyColor, venetianBump);
 
   // 28. Grey Corrugated Metal Roll-Up Shutter Door (Storage Room back wall, video 00:50)
   const [shC, shCtx] = makeCanvas(256, 256);
@@ -1021,9 +1283,138 @@ export function createProceduralTextureBank(
   const drinkFridgeColor = finalizeTexture(dfC, 1, 1, true, aniso, true);
   all.push(drinkFridgeColor);
 
+  // 30. Confession Room Woven Bamboo/Rattan Backdrop Panels (Color + Deep Basketweave Bump, blended with confession_room__wall_woven_rattan_panels.jpg!)
+  const [ratC, ratCtx] = makeCanvas(512, 512);
+  const [ratB, ratBCtx] = makeCanvas(512, 512);
+  ratCtx.fillStyle = '#6c4928';
+  ratCtx.fillRect(0, 0, 512, 512);
+  ratBCtx.fillStyle = '#282828';
+  ratBCtx.fillRect(0, 0, 512, 512);
+  const cellW = 64;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const x = c * cellW;
+      const y = r * cellW;
+      const horizontal = (r + c) % 2 === 0;
+      const grad = horizontal
+        ? ratCtx.createLinearGradient(x, y, x + cellW, y)
+        : ratCtx.createLinearGradient(x, y, x, y + cellW);
+      grad.addColorStop(0, '#9c6c3b');
+      grad.addColorStop(0.5, '#e8c78e');
+      grad.addColorStop(1, '#946536');
+      ratCtx.fillStyle = grad;
+      ratCtx.fillRect(x + 2, y + 2, cellW - 4, cellW - 4);
+      ratBCtx.fillStyle = horizontal ? '#d8d8d8' : '#b4b4b4';
+      ratBCtx.fillRect(x + 3, y + 3, cellW - 6, cellW - 6);
+      // Bamboo grain lines
+      ratCtx.fillStyle = 'rgba(84, 52, 22, 0.16)';
+      for (let s = 8; s < cellW - 6; s += 10) {
+        if (horizontal) ratCtx.fillRect(x + 2, y + s, cellW - 4, 2);
+        else ratCtx.fillRect(x + s, y + 2, 2, cellW - 4);
+      }
+    }
+  }
+  const rattanWeaveColor = finalizeTexture(ratC, 2, 2, true, aniso);
+  const rattanWeaveBump = finalizeTexture(ratB, 2, 2, false, aniso);
+  blendUploadedSwatch(ratC, ratCtx, rattanWeaveColor, PBB_SWATCH_URLS.wovenRattan, {
+    alpha: 0.48,
+    mirrorTile: true,
+    cropInset: 0.08,
+  });
+  all.push(rattanWeaveColor, rattanWeaveBump);
+
+  // 31. Activity Area Iconic Two-Tone Diagonal Lime-Green over Burnt-Orange Wall (20_activity_area_view2.jpg!)
+  const [awC, awCtx] = makeCanvas(1024, 512);
+  // Crisp lime-green upper studio wall
+  awCtx.fillStyle = '#a5db2a';
+  awCtx.fillRect(0, 0, 1024, 512);
+  // Dynamic bold burnt-orange lower wall with architectural angled transition sweep
+  awCtx.fillStyle = '#d4521c';
+  awCtx.beginPath();
+  awCtx.moveTo(0, 292);
+  awCtx.lineTo(310, 292);
+  awCtx.lineTo(430, 246);
+  awCtx.lineTo(1024, 246);
+  awCtx.lineTo(1024, 512);
+  awCtx.lineTo(0, 512);
+  awCtx.closePath();
+  awCtx.fill();
+  // Crisp shadow trim line along two-tone seam
+  awCtx.strokeStyle = 'rgba(90, 42, 12, 0.35)';
+  awCtx.lineWidth = 6;
+  awCtx.beginPath();
+  awCtx.moveTo(0, 292);
+  awCtx.lineTo(310, 292);
+  awCtx.lineTo(430, 246);
+  awCtx.lineTo(1024, 246);
+  awCtx.stroke();
+  // Subtle concrete panel joints
+  awCtx.strokeStyle = 'rgba(0, 0, 0, 0.06)';
+  awCtx.lineWidth = 2;
+  for (let x = 128; x < 1024; x += 128) {
+    awCtx.beginPath();
+    awCtx.moveTo(x, 0);
+    awCtx.lineTo(x, 512);
+    awCtx.stroke();
+  }
+  const activityWallColor = finalizeTexture(awC, 1, 1, true, aniso, true);
+  all.push(activityWallColor);
+
+  // 32. Activity Area Iconic Red-on-Lime "PILIPINAS" Wall Sign (20_activity_area_view2.jpg!)
+  const [psC, psCtx] = makeCanvas(1024, 256);
+  psCtx.clearRect(0, 0, 1024, 256);
+  // Sleek white-edged architectural plaque bar
+  psCtx.fillStyle = '#b6e635';
+  psCtx.fillRect(16, 28, 992, 200);
+  psCtx.strokeStyle = '#ffffff';
+  psCtx.lineWidth = 10;
+  psCtx.strokeRect(20, 32, 984, 192);
+  // Bold crimson-red "PILIPINAS" typography with crisp drop shadow
+  psCtx.font = '900 132px sans-serif';
+  psCtx.textAlign = 'center';
+  psCtx.textBaseline = 'middle';
+  psCtx.fillStyle = 'rgba(120, 14, 18, 0.32)';
+  psCtx.fillText('PILIPINAS', 518, 138);
+  psCtx.fillStyle = '#dc1e26';
+  psCtx.fillText('PILIPINAS', 512, 132);
+  // Subtle blue/yellow accent bar beneath lettering
+  psCtx.fillStyle = '#1d4ed8';
+  psCtx.fillRect(140, 196, 372, 10);
+  psCtx.fillStyle = '#facc15';
+  psCtx.fillRect(512, 196, 372, 10);
+  const pilipinasSignColor = finalizeTexture(psC, 1, 1, true, aniso, true);
+  all.push(pilipinasSignColor);
+
+  // 33. Framed Tropical Palm Botanical Print for Laundry Wall (08_laundry_view1.jpg!)
+  const [laC, laCtx] = makeCanvas(256, 384);
+  laCtx.fillStyle = '#f4f2eb';
+  laCtx.fillRect(0, 0, 256, 384);
+  laCtx.fillStyle = '#e7efe9';
+  laCtx.fillRect(20, 20, 216, 344);
+  drawIllustratedPalm(laCtx, 128, 348, 220, 14, 1.05);
+  laCtx.strokeStyle = '#252a30';
+  laCtx.lineWidth = 12;
+  laCtx.strokeRect(6, 6, 244, 372);
+  const laundryArtColor = finalizeTexture(laC, 1, 1, true, aniso, true);
+  all.push(laundryArtColor);
+
+  // 34. Soft Radial Ambient-Occlusion Contact Shadow Map for Grounded Furniture Realism
+  const [csC, csCtx] = makeCanvas(256, 256);
+  csCtx.clearRect(0, 0, 256, 256);
+  const csGrad = csCtx.createRadialGradient(128, 128, 18, 128, 128, 124);
+  csGrad.addColorStop(0, 'rgba(12, 15, 22, 0.58)');
+  csGrad.addColorStop(0.58, 'rgba(12, 15, 22, 0.34)');
+  csGrad.addColorStop(0.84, 'rgba(12, 15, 22, 0.1)');
+  csGrad.addColorStop(1, 'rgba(12, 15, 22, 0)');
+  csCtx.fillStyle = csGrad;
+  csCtx.fillRect(0, 0, 256, 256);
+  const contactShadowTex = finalizeTexture(csC, 1, 1, false, 1, true);
+  all.push(contactShadowTex);
+
   return {
     oakColor,
     oakBump,
+    oakRoughness,
     terrazzoColor,
     terrazzoBump,
     deckColor,
@@ -1034,9 +1425,11 @@ export function createProceduralTextureBank(
     controlTileColor,
     bathTileColor,
     bedroomFloorColor,
+    bedroomFloorBump,
     slatWoodColor,
     slatWoodBump,
     fabricColor,
+    fabricBump,
     plasterBump,
     denMuralColor,
     corridorMuralColor,
@@ -1045,6 +1438,7 @@ export function createProceduralTextureBank(
     storageRugColor,
     shadeSailColor,
     pegboardColor,
+    pegboardBump,
     blueGridWallColor,
     capizScreenColor,
     stripedRugColor,
@@ -1052,8 +1446,15 @@ export function createProceduralTextureBank(
     mintStripeWallColor,
     fiestaValanceColor,
     venetianGreyColor,
+    venetianBump,
     rollUpShutterColor,
     drinkFridgeColor,
+    rattanWeaveColor,
+    rattanWeaveBump,
+    activityWallColor,
+    pilipinasSignColor,
+    laundryArtColor,
+    contactShadowTex,
     pbbEyeTexture,
     tvCanvas,
     tvTexture,

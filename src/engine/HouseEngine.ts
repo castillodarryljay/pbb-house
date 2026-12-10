@@ -214,7 +214,7 @@ export class HouseEngine {
     this.renderer.setPixelRatio(this.currentDpr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.95;
+    this.renderer.toneMappingExposure = 1.04;
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -249,11 +249,11 @@ export class HouseEngine {
       this.cctvCameras.set(def.id, cam);
     }
 
-    // Balanced Architectural Lighting Rig (1 shadow caster + Hemisphere fill + 6 dynamic room lights)
-    this.hemiLight = new THREE.HemisphereLight(0xd2e4ff, 0x4e4237, 0.52);
+    // Balanced Architectural Lighting Rig (1 shadow caster + Hemisphere fill + dynamic room lights)
+    this.hemiLight = new THREE.HemisphereLight(0xd6e6ff, 0x483b2e, 0.46);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xffe9cc, 0.72);
+    this.sunLight = new THREE.DirectionalLight(0xffe4bc, 0.78);
     this.sunLight.position.set(-14, 24, 16);
     this.sunLight.castShadow = !this.isSoftwareGl;
     this.sunLight.shadow.mapSize.set(1024, 1024);
@@ -763,8 +763,8 @@ export class HouseEngine {
     const sys = this.systems;
     const dayScale = sys.masterPower ? sys.daylightIntensity / 100 : 0.08;
 
-    this.sunLight.intensity = 0.1 + dayScale * 0.72;
-    this.hemiLight.intensity = 0.16 + dayScale * 0.44;
+    this.sunLight.intensity = 0.12 + dayScale * 0.76;
+    this.hemiLight.intensity = 0.14 + dayScale * 0.42;
 
     // Sky / exterior atmosphere color based on daylight level
     if (sys.alarmMode) {
@@ -860,8 +860,8 @@ export class HouseEngine {
       if (c) {
         light.position.copy(c.pos);
         light.color.set(c.color);
-        light.intensity = 6.0 * c.power;
-        light.distance = 17.5;
+        light.intensity = 6.6 * c.power;
+        light.distance = 18.0;
       } else {
         light.intensity = 0;
       }

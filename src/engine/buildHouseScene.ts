@@ -107,96 +107,125 @@ function createPottedPalm(
   leafMat: THREE.Material,
 ): THREE.Group {
   const g = new THREE.Group();
-  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.52, 14), potMat);
-  pot.position.y = 0.26;
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.23, 0.54, 14), potMat);
+  pot.position.y = 0.27;
   pot.castShadow = true;
   pot.receiveShadow = true;
   g.add(pot);
 
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.03, 8, 16), potMat);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.032, 8, 16), potMat);
   rim.rotation.x = Math.PI / 2;
-  rim.position.y = 0.51;
+  rim.position.y = 0.53;
   g.add(rim);
 
   const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.04, 12), soilMat);
-  soil.position.y = 0.49;
+  soil.position.y = 0.51;
   g.add(soil);
 
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.72, 8), soilMat);
-  stem.position.y = 0.82;
-  g.add(stem);
+  // Twin slender bamboo-like palm trunks
+  for (const [sx, sz, h] of [
+    [-0.04, 0, 0.88],
+    [0.05, 0.03, 0.72],
+  ]) {
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.052, h, 8), soilMat);
+    stem.position.set(sx, 0.5 + h * 0.5, sz);
+    g.add(stem);
+  }
 
-  for (let i = 0; i < 7; i++) {
-    const angle = (i / 7) * Math.PI * 2;
-    const frond = new THREE.Group();
-    frond.position.y = 1.1;
-    frond.rotation.y = angle;
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, 0.68), leafMat);
-    blade.position.set(0, 0.14, 0.34);
-    blade.rotation.x = -0.35;
-    frond.add(blade);
-    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.015, 0.42), leafMat);
-    tip.position.set(0, 0.16, 0.78);
-    tip.rotation.x = 0.28;
-    frond.add(tip);
-    g.add(frond);
+  // Two lush tiers of arched tropical fronds (11 total)
+  const tiers: Array<{ y: number; count: number; len: number; pitch: number; offset: number }> = [
+    { y: 1.08, count: 6, len: 0.72, pitch: -0.26, offset: 0 },
+    { y: 1.32, count: 5, len: 0.56, pitch: -0.52, offset: 0.45 },
+  ];
+  for (const tier of tiers) {
+    for (let i = 0; i < tier.count; i++) {
+      const angle = (i / tier.count) * Math.PI * 2 + tier.offset;
+      const frond = new THREE.Group();
+      frond.position.y = tier.y;
+      frond.rotation.y = angle;
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.02, tier.len), leafMat);
+      blade.position.set(0, 0.14, tier.len * 0.5);
+      blade.rotation.x = tier.pitch;
+      frond.add(blade);
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.015, tier.len * 0.62), leafMat);
+      tip.position.set(0, 0.15, tier.len * 1.12);
+      tip.rotation.x = 0.34;
+      frond.add(tip);
+      g.add(frond);
+    }
   }
   return g;
 }
 
 /**
- * Build a composite 6-part modern bed (box base, headboard, crisp white mattress,
- * horizontal colored bed runner across foot, black/accent pillows, reading lamp).
+ * Build a composite modern bed with upholstered platform base, trim headboard,
+ * plush rounded duvet, draped foot runner, contrast pillows, and reading lamp.
  */
 function createDetailedBed(
   woodMat: THREE.Material,
-  mattressMat: THREE.Material,
+  duvetMat: THREE.Material,
   runnerMat: THREE.Material,
   pillowMat: THREE.Material,
   lampGlowMat: THREE.Material,
+  accentPillowMat?: THREE.Material,
 ): THREE.Group {
   const g = new THREE.Group();
 
-  // Solid platform box base (1.12m wide x 2.04m long)
+  // Solid upholstered/wooden platform box base (1.12m wide x 2.04m long)
   const frame = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.28, 2.04), woodMat);
   frame.position.y = 0.16;
   frame.castShadow = true;
   frame.receiveShadow = true;
   g.add(frame);
 
-  // Headboard at -Z end
+  // Recessed dark shadow plinth underneath base
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.06, 1.94), pillowMat);
+  plinth.position.y = 0.03;
+  g.add(plinth);
+
+  // Headboard at -Z end with subtle horizontal bolster pad
   const headboard = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.94, 0.09), woodMat);
   headboard.position.set(0, 0.5, -1.0);
   headboard.castShadow = true;
   g.add(headboard);
 
-  // Crisp white mattress & fitted comforter
-  const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.24, 1.94), mattressMat);
+  // Plush mattress & comforter body + rounded front bolster fold
+  const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.24, 1.94), duvetMat);
   mattress.position.set(0, 0.42, 0.01);
   mattress.receiveShadow = true;
   g.add(mattress);
 
-  // Signature horizontal colored bed runner draped across the lower half (magenta / teal)
-  const runnerTop = new THREE.Mesh(new THREE.BoxGeometry(1.09, 0.05, 0.72), runnerMat);
-  runnerTop.position.set(0, 0.545, 0.34);
+  const duvetFold = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 1.06, 10), duvetMat);
+  duvetFold.rotation.z = Math.PI / 2;
+  duvetFold.position.set(0, 0.43, 0.96);
+  g.add(duvetFold);
+
+  // Signature horizontal colored bed runner draped across the lower half
+  const runnerTop = new THREE.Mesh(new THREE.BoxGeometry(1.09, 0.052, 0.74), runnerMat);
+  runnerTop.position.set(0, 0.548, 0.34);
   runnerTop.castShadow = true;
   g.add(runnerTop);
   for (const sx of [-0.545, 0.545]) {
-    const drape = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.24, 0.72), runnerMat);
+    const drape = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.24, 0.74), runnerMat);
     drape.position.set(sx, 0.43, 0.34);
     g.add(drape);
   }
 
-  // Dark contrast pillow (matching black pillows in Girls' & Boys' rooms!)
-  const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.16, 0.38), pillowMat);
-  pillow.position.set(0, 0.59, -0.68);
-  pillow.rotation.x = 0.14;
-  g.add(pillow);
+  // Softly angled main pillows (twin side-by-side pillows)
+  for (const px of [-0.24, 0.24]) {
+    const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.36), pillowMat);
+    pillow.position.set(px, 0.59, -0.68);
+    pillow.rotation.x = 0.16;
+    g.add(pillow);
+  }
 
-  // Accent front pillow
-  const accentPillow = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.22), mattressMat);
-  accentPillow.position.set(0, 0.58, -0.45);
-  accentPillow.rotation.x = 0.2;
+  // Accent front throw pillow
+  const accentPillow = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.14, 0.22),
+    accentPillowMat ?? duvetMat,
+  );
+  accentPillow.position.set(0, 0.58, -0.44);
+  accentPillow.rotation.x = 0.22;
   g.add(accentPillow);
 
   // Compact side reading lamp mounted on headboard
@@ -240,7 +269,56 @@ function createArmchair(
 }
 
 /**
- * Build a composite dining chair.
+ * Build an outdoor white wire-frame metal lounge chair with tufted cushions
+ * (matching External Den reference frames 13 & 14!).
+ */
+function createWireLoungeChair(
+  frameMat: THREE.Material,
+  cushionMat: THREE.Material,
+): THREE.Group {
+  const g = new THREE.Group();
+  // Tubular metal sled runners & vertical posts
+  for (const sx of [-0.36, 0.36]) {
+    const runner = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.76, 8), frameMat);
+    runner.rotation.x = Math.PI / 2;
+    runner.position.set(sx, 0.03, 0);
+    g.add(runner);
+    const frontLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.52, 8), frameMat);
+    frontLeg.position.set(sx, 0.28, 0.34);
+    g.add(frontLeg);
+    const backLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.72, 8), frameMat);
+    backLeg.position.set(sx, 0.38, -0.34);
+    g.add(backLeg);
+    const armRail = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.72, 8), frameMat);
+    armRail.rotation.x = Math.PI / 2;
+    armRail.position.set(sx, 0.54, 0);
+    g.add(armRail);
+  }
+  // Open wire backrest bars
+  for (let i = 0; i < 4; i++) {
+    const bx = -0.24 + i * 0.16;
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.56, 6), frameMat);
+    bar.position.set(bx, 0.54, -0.34);
+    bar.rotation.x = -0.14;
+    g.add(bar);
+  }
+  // Plush outdoor seat & back cushions
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.14, 0.66), cushionMat);
+  seat.position.set(0, 0.34, 0.02);
+  seat.castShadow = true;
+  seat.receiveShadow = true;
+  g.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.44, 0.13), cushionMat);
+  back.position.set(0, 0.58, -0.24);
+  back.rotation.x = -0.16;
+  back.castShadow = true;
+  g.add(back);
+  return g;
+}
+
+/**
+ * Build an authentic 5-spindle emerald wooden dining chair with arched top rail
+ * (matching reference frame 04_kitchen_counter_dining_view1.jpg!).
  */
 function createDiningChair(
   woodMat: THREE.Material,
@@ -249,18 +327,64 @@ function createDiningChair(
   const g = new THREE.Group();
   for (const lx of [-0.19, 0.19]) {
     for (const lz of [-0.19, 0.19]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.016, 0.45, 8), woodMat);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.014, 0.45, 8), woodMat);
       leg.position.set(lx, 0.225, lz);
       g.add(leg);
     }
   }
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.06, 0.44), cushionMat);
+  // Cross stretchers between legs for sturdy realism
+  const stretchL = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.38, 6), woodMat);
+  stretchL.rotation.x = Math.PI / 2;
+  stretchL.position.set(-0.19, 0.16, 0);
+  const stretchR = stretchL.clone();
+  stretchR.position.x = 0.19;
+  g.add(stretchL, stretchR);
+
+  // Contoured wooden seat
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.055, 0.44), cushionMat);
   seat.position.y = 0.46;
   seat.castShadow = true;
   g.add(seat);
-  const back = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.38, 0.05), woodMat);
-  back.position.set(0, 0.68, -0.2);
-  g.add(back);
+
+  // Outer curved stiles + 5 turned vertical spindles + arched top crest rail
+  for (const sx of [-0.205, 0.205]) {
+    const stile = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.44, 8), woodMat);
+    stile.position.set(sx, 0.68, -0.2);
+    stile.rotation.x = -0.08;
+    g.add(stile);
+  }
+  for (let i = 0; i < 5; i++) {
+    const px = -0.14 + i * 0.07;
+    const spindle = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.38, 6), woodMat);
+    spindle.position.set(px, 0.67, -0.21);
+    spindle.rotation.x = -0.08;
+    g.add(spindle);
+  }
+  const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.045), woodMat);
+  topRail.position.set(0, 0.89, -0.22);
+  g.add(topRail);
+  return g;
+}
+
+/**
+ * Build a sculptural 5-petal plush flower cushion (Confession Room signature prop!).
+ */
+function createFlowerCushion(
+  petalMat: THREE.Material,
+  centerMat: THREE.Material,
+): THREE.Group {
+  const g = new THREE.Group();
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const petal = new THREE.Mesh(new THREE.SphereGeometry(0.125, 10, 8), petalMat);
+    petal.scale.set(1.05, 1.05, 0.52);
+    petal.position.set(Math.cos(a) * 0.115, Math.sin(a) * 0.115, 0);
+    g.add(petal);
+  }
+  const center = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), centerMat);
+  center.scale.set(1, 1, 0.62);
+  center.position.z = 0.025;
+  g.add(center);
   return g;
 }
 
@@ -313,9 +437,10 @@ export function buildHouseScene(
         color: 0xffffff,
         map: textures.oakColor,
         bumpMap: textures.oakBump,
-        bumpScale: 0.012,
-        roughness: 0.52,
-        metalness: 0.04,
+        bumpScale: 0.015,
+        roughnessMap: textures.oakRoughness,
+        roughness: 0.42,
+        metalness: 0.06,
       }),
     ),
     terrazzo: trackMat(
@@ -333,8 +458,8 @@ export function buildHouseScene(
         color: 0xffffff,
         map: textures.deckColor,
         bumpMap: textures.deckBump,
-        bumpScale: 0.02,
-        roughness: 0.78,
+        bumpScale: 0.022,
+        roughness: 0.82,
         metalness: 0.02,
       }),
     ),
@@ -342,15 +467,15 @@ export function buildHouseScene(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         map: textures.saunaColor,
-        roughness: 0.72,
-        metalness: 0.02,
+        roughness: 0.68,
+        metalness: 0.03,
       }),
     ),
     gym_rubber: trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         map: textures.gymColor,
-        roughness: 0.85,
+        roughness: 0.84,
         metalness: 0.04,
       }),
     ),
@@ -358,41 +483,43 @@ export function buildHouseScene(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         map: textures.arenaColor,
-        roughness: 0.42,
-        metalness: 0.05,
+        roughness: 0.38,
+        metalness: 0.06,
       }),
     ),
     control_tile: trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         map: textures.controlTileColor,
-        roughness: 0.38,
-        metalness: 0.24,
+        roughness: 0.36,
+        metalness: 0.26,
       }),
     ),
     bath_tile: trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         map: textures.bathTileColor,
-        roughness: 0.28,
-        metalness: 0.08,
+        roughness: 0.26,
+        metalness: 0.09,
       }),
     ),
   };
 
   const oakWoodMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xc2986b,
+      color: 0xc59256,
       bumpMap: textures.oakBump,
-      bumpScale: 0.01,
-      roughness: 0.55,
-      metalness: 0.04,
+      bumpScale: 0.012,
+      roughness: 0.44,
+      metalness: 0.05,
     }),
   );
   const walnutMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x5c3e29,
-      roughness: 0.48,
+      color: 0x4b3120,
+      bumpMap: textures.oakBump,
+      bumpScale: 0.01,
+      roughness: 0.44,
       metalness: 0.06,
     }),
   );
@@ -400,31 +527,39 @@ export function buildHouseScene(
     new THREE.MeshStandardMaterial({
       color: 0xe3dacb,
       map: textures.fabricColor,
-      roughness: 0.9,
+      bumpMap: textures.fabricBump,
+      bumpScale: 0.014,
+      roughness: 0.88,
       metalness: 0.0,
     }),
   );
   const blushFabricMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xb80d62, // Girls' Bedroom signature magenta/fuchsia bed runners
+      color: 0xc40e6a, // Girls' Bedroom signature magenta/fuchsia bed runners
       map: textures.fabricColor,
-      roughness: 0.82,
+      bumpMap: textures.fabricBump,
+      bumpScale: 0.014,
+      roughness: 0.8,
       metalness: 0.0,
     }),
   );
   const slateFabricMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x0d6f7a, // Boys' Bedroom signature deep teal bed runners
+      color: 0x0b6c7a, // Boys' Bedroom signature deep teal comforters (18_boys_bedroom_view1.jpg)
       map: textures.fabricColor,
-      roughness: 0.82,
+      bumpMap: textures.fabricBump,
+      bumpScale: 0.014,
+      roughness: 0.8,
       metalness: 0.02,
     }),
   );
   const terracottaFabricMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xe05a1e, // Vibrant orange/tangerine lounge chairs
+      color: 0xe45c1c, // Vibrant orange/tangerine lounge chairs
       map: textures.fabricColor,
-      roughness: 0.82,
+      bumpMap: textures.fabricBump,
+      bumpScale: 0.014,
+      roughness: 0.8,
       metalness: 0.0,
     }),
   );
@@ -432,13 +567,17 @@ export function buildHouseScene(
     new THREE.MeshStandardMaterial({
       color: 0xd9361e, // Boys' Bedroom bright red-orange lounge chairs
       map: textures.fabricColor,
-      roughness: 0.8,
+      bumpMap: textures.fabricBump,
+      bumpScale: 0.014,
+      roughness: 0.78,
       metalness: 0.0,
     }),
   );
   const blackPillowMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0x1a1e26,
+      bumpMap: textures.fabricBump,
+      bumpScale: 0.012,
       roughness: 0.86,
       metalness: 0.02,
     }),
@@ -447,19 +586,38 @@ export function buildHouseScene(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.bedroomFloorColor,
-      roughness: 0.56,
-      metalness: 0.04,
+      bumpMap: textures.bedroomFloorBump,
+      bumpScale: 0.014,
+      roughness: 0.44,
+      metalness: 0.05,
     }),
   );
+  const contactShadowMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      map: textures.contactShadowTex,
+      transparent: true,
+      opacity: 0.58,
+      depthWrite: false,
+    }),
+  );
+  const contactShadowGeo = trackGeo(new THREE.PlaneGeometry(1, 1));
+  const addContactShadow = (x: number, z: number, w: number, d: number, rotY = 0) => {
+    const m = new THREE.Mesh(contactShadowGeo, contactShadowMat);
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = -rotY;
+    m.scale.set(w, d, 1);
+    m.position.set(x, 0.008, z);
+    root.add(m);
+  };
   const pbbEyeMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.pbbEyeTexture,
       emissive: 0xffffff,
       emissiveMap: textures.pbbEyeTexture,
-      emissiveIntensity: 0.55,
+      emissiveIntensity: 0.62,
       transparent: true,
       alphaTest: 0.08,
-      roughness: 0.25,
+      roughness: 0.22,
       metalness: 0.1,
     }),
   );
@@ -831,13 +989,15 @@ export function buildHouseScene(
     const leafMat =
       d.kind === 'glass_hinged'
         ? glassMat
-        : trackMat(
-            new THREE.MeshStandardMaterial({
-              color: d.color,
-              roughness: 0.44,
-              metalness: 0.14,
-            }),
-          );
+        : d.id === 'door_activity'
+          ? oakWoodMat // Warm natural wood double doors matching activity_area__wooden_door.jpg!
+          : trackMat(
+              new THREE.MeshStandardMaterial({
+                color: d.color,
+                roughness: 0.42,
+                metalness: 0.14,
+              }),
+            );
 
     if (d.kind === 'sliding_double') {
       const halfW = d.width * 0.5 - 0.03;
@@ -1065,28 +1225,58 @@ export function buildHouseScene(
   corLeftJamb.position.set(-1.73, 1.175, 9.52);
   root.add(corLeftJamb);
 
+  // Warm Architectural Wall Sconces lining the Tropical Corridor Mural (15_bedroom_corridor_mural_view1.jpg)
+  const warmSconceMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xfff4d6,
+      emissive: 0xffcf7a,
+      emissiveIntensity: 1.9,
+      roughness: 0.2,
+    }),
+  );
+  for (const sz of [-12.4, -7.2, -3.2, 1.2, 6.4]) {
+    const housing = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.28, 0.1)), darkMetalMat);
+    housing.position.set(0.43, 2.15, sz);
+    const glowTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.04, 0.08)), warmSconceMat);
+    glowTop.position.set(0.43, 2.31, sz);
+    const glowBot = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.04, 0.08)), warmSconceMat);
+    glowBot.position.set(0.43, 1.99, sz);
+    root.add(housing, glowTop, glowBot);
+  }
+
+  // Exposed Matte-Black Studio HVAC Ceiling Ducts running through open dark ceilings (Living, Dining, Kitchen, Corridor)
+  const hvacDuctMain = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(22.0, 0.24, 0.42)), darkMetalMat);
+  hvacDuctMain.position.set(3.2, 3.26, 13.4);
+  const hvacDuctCorridor = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.38, 0.22, 23.0)), darkMetalMat);
+  hvacDuctCorridor.position.set(-0.6, 3.27, -4.0);
+  root.add(hvacDuctMain, hvacDuctCorridor);
+
   // =========================================================================
   // 5. LIVING AREA (Exact PBB 3.0 Redesign: Lemon-Yellow L-Sofa, Lime Ottomans, Pegboard Giant PBB Eye Wall, Cobalt Grid & Hex Mirror!)
   // =========================================================================
   const pegboardMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.pegboardColor,
-      roughness: 0.72,
+      bumpMap: textures.pegboardBump,
+      bumpScale: 0.025,
+      roughness: 0.68,
       metalness: 0.02,
     }),
   );
   const blueGridMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.blueGridWallColor,
-      roughness: 0.58,
-      metalness: 0.08,
+      roughness: 0.52,
+      metalness: 0.06,
     }),
   );
   const yellowSofaMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xf2dd29, // Iconic vibrant lemon-yellow modular sofa (video 00:08–00:26!)
       map: textures.fabricColor,
-      roughness: 0.82,
+      bumpMap: textures.fabricBump,
+      bumpScale: 0.015,
+      roughness: 0.8,
       metalness: 0.0,
     }),
   );
@@ -1094,27 +1284,31 @@ export function buildHouseScene(
     new THREE.MeshStandardMaterial({
       color: 0x7ec824, // Bright lime-green tufted ottomans (video 00:08, 00:13!)
       map: textures.fabricColor,
-      roughness: 0.84,
+      bumpMap: textures.fabricBump,
+      bumpScale: 0.014,
+      roughness: 0.82,
       metalness: 0.0,
     }),
   );
   const turquoisePillowMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x16a39a, map: textures.fabricColor, roughness: 0.84 }),
+    new THREE.MeshStandardMaterial({ color: 0x16a39a, map: textures.fabricColor, bumpMap: textures.fabricBump, bumpScale: 0.012, roughness: 0.82 }),
   );
   const emeraldPillowMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x0f7a4b, map: textures.fabricColor, roughness: 0.82 }),
+    new THREE.MeshStandardMaterial({ color: 0x0f7a4b, map: textures.fabricColor, bumpMap: textures.fabricBump, bumpScale: 0.012, roughness: 0.8 }),
   );
   const brightWhitePillowMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xf7f7f5, map: textures.fabricColor, roughness: 0.86 }),
+    new THREE.MeshStandardMaterial({ color: 0xf7f7f5, map: textures.fabricColor, bumpMap: textures.fabricBump, bumpScale: 0.012, roughness: 0.84 }),
   );
   const orangeThrowMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xf05a1f, map: textures.fabricColor, roughness: 0.88 }),
+    new THREE.MeshStandardMaterial({ color: 0xf05a1f, map: textures.fabricColor, bumpMap: textures.fabricBump, bumpScale: 0.014, roughness: 0.86 }),
   );
   const royalBlueSofaMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x1745a8, // Deep royal-blue velvet lounge sofa (video 00:04–00:06!)
+      color: 0x1745a8, // Deep royal-blue velvet lounge sofa (02_living_area_blue_sofa_corner_view1.jpg!)
       map: textures.fabricColor,
-      roughness: 0.78,
+      bumpMap: textures.fabricBump,
+      bumpScale: 0.015,
+      roughness: 0.74,
       metalness: 0.04,
     }),
   );
@@ -1122,13 +1316,23 @@ export function buildHouseScene(
     new THREE.MeshStandardMaterial({ color: 0xd4e2ee, roughness: 0.04, metalness: 0.96 }),
   );
 
-  // A. North Feature Wall behind Yellow Sofa: Pale-Birch Perforated Pegboard + GIANT Glowing 2025 PBB Eye! (video 00:18–00:19)
+  // A. North Feature Wall behind Yellow Sofa: Warm Birch Pegboard + Recessed Cove Downlight Soffit + GIANT Glowing 2025 PBB Eye! (06_living_area_yellow_sofa_pegboard_wall_view1.jpg)
   const livingPegboardWall = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(7.2, 3.3, 0.08)),
     pegboardMat,
   );
   livingPegboardWall.position.set(4.8, 1.65, 9.74);
   root.add(livingPegboardWall);
+
+  // Warm birch recessed soffit beam with 4 glowing circular downlights washing the pegboard & PBB Eye!
+  const pegSoffit = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(7.24, 0.16, 0.56)), oakWoodMat);
+  pegSoffit.position.set(4.8, 3.26, 9.98);
+  root.add(pegSoffit);
+  for (const dx of [2.4, 4.0, 5.6, 7.2]) {
+    const pot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.09, 0.09, 0.03, 12)), warmSconceMat);
+    pot.position.set(dx, 3.17, 10.02);
+    root.add(pot);
+  }
 
   // Giant glowing 2025 PBB Eye centerpiece mounted directly on the Pegboard Wall!
   const livingEyeHalo = new THREE.Mesh(
@@ -1147,6 +1351,13 @@ export function buildHouseScene(
   const livingGiantEye = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.15, 2.02)), pbbEyeMat);
   livingGiantEye.position.set(4.9, 1.85, 9.82);
   root.add(livingEyeHalo, livingGiantEye);
+
+  // Soft AO floor contact shadows grounding the Yellow L-Sofa, Coffee Table, and Ottomans
+  addContactShadow(5.25, 12.0, 8.2, 1.55);
+  addContactShadow(1.9, 14.0, 1.55, 3.5);
+  addContactShadow(5.6, 14.35, 2.75, 1.65);
+  addContactShadow(4.85, 16.95, 1.48, 1.12);
+  addContactShadow(6.25, 16.95, 1.48, 1.12);
 
   // Colorful Multi-Stripe Woven Area Rug under Yellow Sofa & Coffee Table (video 00:18, 00:25)
   const stripedRugMat = trackMat(
@@ -1356,10 +1567,24 @@ export function buildHouseScene(
     headChair.rotation.y = endX < 0 ? Math.PI / 2 : -Math.PI / 2;
     diningGroup.add(headChair);
   }
-  // Yellow serving tray centerpiece on dining table (video 00:12)
-  const tableTray = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.45, 0.04, 0.36)), yellowSofaMat);
-  tableTray.position.set(0.35, 0.84, 0);
+  // Yellow serving tray + white lidded dish dome + colorful place settings on dining table (04_kitchen_counter_dining_view1.jpg!)
+  const tableTray = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.56, 0.035, 0.42)), yellowSofaMat);
+  tableTray.position.set(0.32, 0.84, 0);
   diningGroup.add(tableTray);
+  const dishDome = new THREE.Mesh(
+    trackGeo(new THREE.SphereGeometry(0.16, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5)),
+    marbleMat,
+  );
+  dishDome.position.set(0.32, 0.86, 0);
+  diningGroup.add(dishDome);
+  for (const px of [-1.25, -0.5, 1.15]) {
+    const plate = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.13, 0.11, 0.02, 14)), marbleMat);
+    plate.position.set(px, 0.835, -0.28);
+    const plateS = plate.clone();
+    plateS.position.z = 0.28;
+    diningGroup.add(plate, plateS);
+  }
+  addContactShadow(-5.1, 16.2, 4.9, 2.4, 0.56);
 
   // Dining West Wall: Playful Scalloped Yellow & Sky-Blue Fiesta Valance Wall (video 00:09–00:10, 00:27!)
   const fiestaMat = trackMat(
@@ -1433,8 +1658,23 @@ export function buildHouseScene(
     archTop.position.set(ax, 2.45, 9.82);
     const archShelf = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.5, 0.06, 0.22)), whiteCabinetMat);
     archShelf.position.set(ax, 1.55, 9.9);
-    root.add(archPanel, archTop, archShelf);
+    const archShelf2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.42, 0.05, 0.2)), whiteCabinetMat);
+    archShelf2.position.set(ax, 2.02, 9.9);
+    root.add(archPanel, archTop, archShelf, archShelf2);
+    // Stocked ceramic bowls, canisters & pantry jars inside the illuminated niches
+    for (const [jx, jy, h, r, m] of [
+      [ax - 0.42, 1.69, 0.22, 0.08, marbleMat],
+      [ax - 0.1, 1.66, 0.16, 0.09, emeraldChairMat],
+      [ax + 0.32, 1.71, 0.26, 0.075, cyanCabinetMat],
+      [ax - 0.28, 2.15, 0.2, 0.07, orangeThrowMat],
+      [ax + 0.22, 2.14, 0.18, 0.08, marbleMat],
+    ] as Array<[number, number, number, number, THREE.Material]>) {
+      const jar = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(r, r, h, 10)), m);
+      jar.position.set(jx, jy, 9.93);
+      root.add(jar);
+    }
   }
+  addContactShadow(-4.45, 11.65, 4.75, 1.55);
 
   // Cobalt-Blue West Kitchen Accent Column with Circular PBB House Emblem (video 00:10 & 00:27!)
   const kBlueCol = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 3.25, 2.8)), blueGridMat);
@@ -1549,6 +1789,11 @@ export function buildHouseScene(
     const lowBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.36, 0.16, 0.05)), emeraldChairMat);
     lowBack.position.set(0, 0.8, 0.18);
     stool.add(lowBack);
+    // Chrome circular footrest ring on kitchen island stools (04_kitchen_counter_dining_view1.jpg)
+    const footRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.16, 0.012, 8, 18)), brushedSteelMat);
+    footRing.rotation.x = Math.PI / 2;
+    footRing.position.y = 0.26;
+    stool.add(footRing);
     root.add(stool);
   }
 
@@ -1790,7 +2035,7 @@ export function buildHouseScene(
   elevCanopy.rotation.y = Math.PI;
   root.add(elevCanopy);
 
-  // Warm glowing recessed ceiling downlights embedded under the Golden-Yellow Elevator Arch
+  // Warm glowing recessed ceiling downlights embedded under the Golden-Yellow Elevator Arch (05_main_door_yellow_arch_inside_view1.jpg)
   const elevPotMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xfff8dc,
@@ -1799,20 +2044,33 @@ export function buildHouseScene(
       roughness: 0.2,
     }),
   );
-  for (const px of [12.95, 14.0, 15.05]) {
-    const pot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 12)), elevPotMat);
+  for (const px of [12.55, 13.5, 14.5, 15.45]) {
+    const pot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.1, 0.1, 0.04, 12)), elevPotMat);
     pot.position.set(px, 2.84, 9.25);
     root.add(pot);
   }
 
-  // Twin Traditional Filipino Capiz-Shell Wooden Lattice Screens flanking the Golden-Yellow Elevator Portal! (video 00:15–00:16!)
+  // Twin Traditional Filipino Dark-Espresso Capiz-Shell Lattice Screens flanking the Golden-Yellow Elevator Portal!
   for (const sx of [12.1, 15.9]) {
-    const capizPanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.84, 2.65, 0.09)), capizMat);
+    const capizPanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.84, 2.7, 0.09)), capizMat);
     capizPanel.position.set(sx, 1.38, 9.74);
     root.add(capizPanel);
   }
 
-  // Light-Grey Woven Geometric Herringbone Welcome Rug in front of Elevator Doors (video 00:04, 00:16!)
+  // Warm Up/Down Architectural Wall Sconces inside the Wood-Paneled Elevator Vestibule (05_main_door_yellow_arch_inside_view1.jpg!)
+  for (const sx of [12.12, 15.88]) {
+    for (const sz of [6.9, 8.3]) {
+      const sBox = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.26, 0.12)), darkMetalMat);
+      sBox.position.set(sx, 1.88, sz);
+      const sGlowU = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.04, 0.1)), elevPotMat);
+      sGlowU.position.set(sx, 2.02, sz);
+      const sGlowD = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.04, 0.1)), elevPotMat);
+      sGlowD.position.set(sx, 1.74, sz);
+      root.add(sBox, sGlowU, sGlowD);
+    }
+  }
+
+  // Crisp White & Slate Concentric Diamond Welcome Rug in front of Elevator Doors (02_living_area_blue_sofa_corner_view1.jpg!)
   const elevRug = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(2.75, 0.02, 2.15)),
     trackMat(new THREE.MeshStandardMaterial({ map: textures.herringboneRugColor, roughness: 0.92 })),
@@ -1821,10 +2079,12 @@ export function buildHouseScene(
   elevRug.receiveShadow = true;
   root.add(elevRug);
 
-  // Tall Lush Indoor Ficus / Palm Trees tucked beside the Elevator Vestibule (video 00:15–00:16!)
+  // Tall Lush Indoor Palms tucked beside the Elevator Vestibule
   const palmLeft = createPottedPalm(plantPotMat, soilMat, leafMat);
+  palmLeft.scale.set(1.08, 1.18, 1.08);
   palmLeft.position.set(12.35, 0, 6.45);
   const palmRight = createPottedPalm(plantPotMat, soilMat, leafMat);
+  palmRight.scale.set(1.08, 1.18, 1.08);
   palmRight.position.set(15.55, 0, 6.45);
   root.add(palmLeft, palmRight);
 
@@ -1886,12 +2146,18 @@ export function buildHouseScene(
   blueSofa.add(bsThrow);
   root.add(blueSofa);
 
-  // Two Modern Sculpted Blond-Wood Coffee Tables in front of Royal-Blue Sofa (video 00:05–00:06)
-  const gymTable = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.48, 0.36, 0.42, 16)), oakWoodMat);
-  gymTable.position.set(13.45, 0.21, 12.15);
-  gymTable.castShadow = true;
+  // Two Sculpted Mid-Century Blond-Wood Side Tables in front of Royal-Blue Sofa (02_living_area_blue_sofa_corner_view1.jpg)
+  const gymTable = new THREE.Group();
+  gymTable.position.set(13.45, 0, 12.15);
+  const gtTop = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.48, 0.48, 0.05, 18)), oakWoodMat);
+  gtTop.position.y = 0.42;
+  gtTop.castShadow = true;
+  const gtStem = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.3, 0.39, 14)), oakWoodMat);
+  gtStem.position.y = 0.2;
+  gymTable.add(gtTop, gtStem);
   const gymTable2 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.34, 0.26, 0.36, 16)), oakWoodMat);
   gymTable2.position.set(14.2, 0.18, 12.35);
+  addContactShadow(14.55, 14.3, 1.35, 2.75);
   root.add(gymTable, gymTable2);
 
   // Interactive Treadmill along South Wall (video 00:13!)
@@ -1953,8 +2219,10 @@ export function buildHouseScene(
   const venetianMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.venetianGreyColor,
-      roughness: 0.64,
-      metalness: 0.04,
+      bumpMap: textures.venetianBump,
+      bumpScale: 0.018,
+      roughness: 0.36, // Satin Venetian concrete sheen matching 08_laundry_view1.jpg!
+      metalness: 0.08,
     }),
   );
   // Sage-grey Venetian plaster wall lining along North Laundry/Bath corridor
@@ -2249,7 +2517,14 @@ export function buildHouseScene(
   const laundryPlant = createPottedPalm(plantPotMat, soilMat, leafMat);
   laundryPlant.scale.setScalar(0.55);
   laundryPlant.position.set(9.18, 0.94, 7.65);
-  root.add(laundryPlant);
+  // Framed Tropical Palm Botanical Print on Laundry East Wall (08_laundry_view1.jpg!)
+  const laundryArt = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(0.74, 1.08)),
+    trackMat(new THREE.MeshStandardMaterial({ map: textures.laundryArtColor, roughness: 0.42 })),
+  );
+  laundryArt.position.set(11.34, 1.82, 6.2);
+  laundryArt.rotation.y = -Math.PI / 2;
+  root.add(laundryPlant, laundryArt);
 
   // =========================================================================
   // 11. EXTERNAL DEN & INFRARED SAUNA (Exact Match to Attached Den Photos!)
@@ -2491,48 +2766,105 @@ export function buildHouseScene(
   denEastPillow.rotation.z = 0.2;
   root.add(denEastSofa, denEastPillow);
 
-  // 2 White Metal-Framed Outdoor Lounge Chairs + Low Metal/Glass Coffee Table + Corner Tropical Plant (images__14__8f0a0a89.jpeg!)
-  const whiteFrameMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35, metalness: 0.45 }));
-  const denChair1 = createArmchair(crispWhitePadMat, whiteFrameMat);
+  // 2 White Wire-Frame Metal Outdoor Lounge Chairs + Low Metal/Glass Table + Glowing White Orb Lamp + Corner Tropical Plant (13 & 14 External Den reference frames!)
+  const whiteFrameMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.28, metalness: 0.55 }));
+  const denChair1 = createWireLoungeChair(whiteFrameMat, crispWhitePadMat);
   denChair1.position.set(-14.2, 0, 20.5);
   denChair1.rotation.y = Math.PI - 0.35;
-  const denChair2 = createArmchair(crispWhitePadMat, whiteFrameMat);
+  const denChair2 = createWireLoungeChair(whiteFrameMat, crispWhitePadMat);
   denChair2.position.set(-11.4, 0, 20.5);
   denChair2.rotation.y = Math.PI + 0.35;
   const denGlassTbl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.92, 0.36, 0.52)), darkMetalMat);
   denGlassTbl.position.set(-12.8, 0.2, 20.4);
+  const denOrbLamp = new THREE.Mesh(
+    trackGeo(new THREE.SphereGeometry(0.15, 14, 12)),
+    trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xfff6dc,
+        emissiveIntensity: 1.85,
+        roughness: 0.18,
+      }),
+    ),
+  );
+  denOrbLamp.position.set(-12.8, 0.52, 20.4);
   const denCornerPlant = createPottedPalm(plantPotMat, soilMat, leafMat);
   denCornerPlant.position.set(-15.35, 0, 20.95);
   const denEastPlant = createPottedPalm(plantPotMat, soilMat, leafMat);
   denEastPlant.position.set(-10.05, 0, 15.65);
-  root.add(denChair1, denChair2, denGlassTbl, denCornerPlant, denEastPlant);
+  // Cool emerald-teal studio accent floodlight fixtures mounted along External Den canopy cables (13_external_den_grass_mural_view1.jpg)
+  const denSpotGlowMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x99f6e4,
+      emissive: 0x2dd4bf,
+      emissiveIntensity: 1.7,
+      roughness: 0.2,
+    }),
+  );
+  for (const sz of [9.6, 14.2, 18.8]) {
+    const can = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 0.16, 10)), darkMetalMat);
+    can.position.set(-12.8, 3.24, sz);
+    const lens = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.075, 0.075, 0.03, 10)), denSpotGlowMat);
+    lens.position.set(-12.8, 3.15, sz);
+    root.add(can, lens);
+  }
+  root.add(denChair1, denChair2, denGlassTbl, denOrbLamp, denCornerPlant, denEastPlant);
 
   // =========================================================================
-  // 12. GIRLS' BEDROOM (Magenta Runners, Purple Accent Wall, Orange Chairs, Emerald Vanity!)
+  // 12. GIRLS' BEDROOM (Magenta Runners, Royal-Purple Accent Walls, Pink-Taupe Beds, Pleated Sheer Curtains, Orange Chairs, Hollywood Vanity! 16_girls_bedroom_view1.jpg)
   // =========================================================================
-  const whiteSheetMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf9f8f5, roughness: 0.84 }));
-  const mirrorMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe6eff8, roughness: 0.06, metalness: 0.94 }));
+  const whiteSheetMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xf9f8f5,
+      map: textures.fabricColor,
+      bumpMap: textures.fabricBump,
+      bumpScale: 0.012,
+      roughness: 0.82,
+    }),
+  );
+  const pinkTaupeBaseMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xc29fa3, // Soft pink-taupe upholstered bed frames (16_girls_bedroom_view1.jpg)
+      map: textures.fabricColor,
+      bumpMap: textures.fabricBump,
+      bumpScale: 0.012,
+      roughness: 0.78,
+    }),
+  );
+  const mirrorMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe6eff8, roughness: 0.05, metalness: 0.95 }));
   const curtainMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xeceae3, roughness: 0.92, metalness: 0.0 }),
+    new THREE.MeshStandardMaterial({ color: 0xeceae3, bumpMap: textures.fabricBump, bumpScale: 0.01, roughness: 0.92, metalness: 0.0 }),
+  );
+  const lilacDrapeMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x9b87d4, bumpMap: textures.fabricBump, bumpScale: 0.01, roughness: 0.88 }),
   );
   const girlsPurpleWallMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x5d46b8, roughness: 0.72, metalness: 0.04 }),
+    new THREE.MeshStandardMaterial({ color: 0x4c3399, roughness: 0.68, metalness: 0.04 }),
   );
   const emeraldVanityMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x1d6a3a, roughness: 0.42, metalness: 0.08 }),
+    new THREE.MeshStandardMaterial({ color: 0x166435, roughness: 0.4, metalness: 0.08 }),
   );
 
-  // Signature Violet/Purple Accent Wall & Column framing the Girls' Bedroom entrance (video 00:02–00:03)
-  const girlsPurpleAccent = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 3.25, 2.5)), girlsPurpleWallMat);
+  // Signature Royal-Purple Accent Wall & Column framing the Girls' Bedroom entrance (16_girls_bedroom_view1.jpg)
+  const girlsPurpleAccent = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 3.25, 2.65)), girlsPurpleWallMat);
   girlsPurpleAccent.position.set(-1.95, 1.65, 4.4);
   root.add(girlsPurpleAccent);
 
   // Warm Golden-Cream Side Wall Panels & Long Horizontal Backlit Mirrors above Beds!
-  const warmAmberWallMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9a84e, roughness: 0.75 }));
+  const warmAmberWallMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xd8a852, roughness: 0.74 }));
   const girlsWestBackdrop = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(8.2, 3.25)), warmAmberWallMat);
   girlsWestBackdrop.position.set(-9.06, 1.65, 5.3);
   girlsWestBackdrop.rotation.y = Math.PI / 2;
   root.add(girlsWestBackdrop);
+
+  // Recessed warm circular ceiling downlights across Girls' Bedroom ceiling
+  for (const gx of [-7.4, -5.5, -3.6]) {
+    for (const gz of [2.6, 5.4, 8.2]) {
+      const pot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.025, 10)), warmSconceMat);
+      pot.position.set(gx, 3.38, gz);
+      root.add(pot);
+    }
+  }
 
   // Long Recessed Horizontal Wall Mirrors along East & West Bed Walls (video 00:03–00:04)
   const girlsMirrorE = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.05, 1.05, 5.8)), mirrorMat);
@@ -2541,30 +2873,34 @@ export function buildHouseScene(
   girlsMirrorW.position.set(-9.02, 1.85, 6.9);
   root.add(girlsMirrorE, girlsMirrorW);
 
-  // 4 East Beds & 3 West Beds with Crisp White Sheets, Black Pillows & Vibrant Magenta Runners!
+  // 4 East Beds & 3 West Beds with Pink-Taupe Upholstered Bases, White Duvets, Black Pillows & Vibrant Magenta Runners!
   const girlsBedZs = [3.6, 5.2, 6.8, 8.4];
   for (const bz of girlsBedZs) {
-    const eastBed = createDetailedBed(oakWoodMat, whiteSheetMat, blushFabricMat, blackPillowMat, bedLampMat);
+    const eastBed = createDetailedBed(pinkTaupeBaseMat, whiteSheetMat, blushFabricMat, blackPillowMat, bedLampMat, whiteSheetMat);
     eastBed.position.set(-3.05, 0, bz);
     eastBed.rotation.y = -Math.PI / 2;
     root.add(eastBed);
+    addContactShadow(-3.05, bz, 2.25, 1.35);
   }
   const girlsWestBedZs = [5.4, 6.9, 8.4];
   for (const bz of girlsWestBedZs) {
-    const westBed = createDetailedBed(oakWoodMat, whiteSheetMat, blushFabricMat, blackPillowMat, bedLampMat);
+    const westBed = createDetailedBed(pinkTaupeBaseMat, whiteSheetMat, blushFabricMat, blackPillowMat, bedLampMat, whiteSheetMat);
     westBed.position.set(-7.95, 0, bz);
     westBed.rotation.y = Math.PI / 2;
     root.add(westBed);
+    addContactShadow(-7.95, bz, 2.25, 1.35);
   }
 
-  // 2 Vibrant Orange/Tangerine Lounge Chairs in NW Nook backed by White & Mustard Curtains + Coral Runner Rug (video 00:39!)
-  const girlsCurtain = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 3.1, 2.85)), curtainMat);
+  // 2 Vibrant Orange/Tangerine Lounge Chairs in NW Nook backed by Pleated Lilac, Sheer White & Mustard Curtains + Coral Runner Rug!
+  const girlsCurtain = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 3.1, 2.45)), curtainMat);
   girlsCurtain.position.set(-8.98, 1.6, 3.05);
+  const girlsLilacDrape = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.15, 3.1, 0.42)), lilacDrapeMat);
+  girlsLilacDrape.position.set(-8.96, 1.6, 1.85);
   const girlsMustardDrape = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.15, 3.1, 0.45)), elevGoldMat);
   girlsMustardDrape.position.set(-8.96, 1.6, 4.35);
   const girlsChairRug = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.1, 0.016, 2.4)), orangeThrowMat);
   girlsChairRug.position.set(-7.8, 0.014, 3.05);
-  root.add(girlsCurtain, girlsMustardDrape, girlsChairRug);
+  root.add(girlsCurtain, girlsLilacDrape, girlsMustardDrape, girlsChairRug);
   for (const cz of [2.5, 3.65]) {
     const ch = createArmchair(terracottaFabricMat, oakWoodMat);
     ch.position.set(-8.2, 0, cz);
@@ -2572,12 +2908,12 @@ export function buildHouseScene(
     root.add(ch);
   }
 
-  // Full-Height Framed Grid Mirror Wall on Girls' Bedroom South Wall (video 00:40–00:41!)
+  // Full-Height Framed Grid Mirror Wall on Girls' Bedroom South Wall
   const girlsSouthMirror = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.2, 2.8, 0.05)), mirrorMat);
   girlsSouthMirror.position.set(-5.5, 1.48, 9.44);
   root.add(girlsSouthMirror);
 
-  // Deep Emerald-Green Vanity Counter + Glowing Hollywood Mirror Bulbs + Trailing Green Ivy along North Wall (video 00:02 & 00:05!)
+  // Deep Emerald-Green Vanity Counter + Glowing Hollywood Mirror Bulbs + Trailing Green Ivy along North Wall (16_girls_bedroom_view1.jpg!)
   const girlsVanityBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.4, 0.86, 0.62)), emeraldVanityMat);
   girlsVanityBase.position.set(-5.5, 0.43, 1.44);
   girlsVanityBase.castShadow = true;
@@ -2588,55 +2924,71 @@ export function buildHouseScene(
   const girlsIvyGarland = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.2, 0.34, 0.18)), ivyWallMat);
   girlsIvyGarland.position.set(-5.5, 2.48, 1.2);
   root.add(girlsVanityBase, girlsVanityTop, girlsVanityMirror, girlsIvyGarland);
-  for (let i = 0; i < 12; i++) {
-    const bx = -8.25 + i * 0.5;
-    const bulb = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.04, 8, 8)), fairyBulbMat);
+  for (let i = 0; i < 14; i++) {
+    const bx = -8.3 + i * 0.43;
+    const bulb = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.042, 8, 8)), fairyBulbMat);
     bulb.position.set(bx, 2.26, 1.22);
     root.add(bulb);
   }
 
   // =========================================================================
-  // 13. BOYS' BEDROOM (Deep Ocean-Blue Walls, Teal Bed Runners, Red-Orange Chairs, Glowing Green Arched Vanity! Video 00:43–00:47)
+  // 13. BOYS' BEDROOM (Deep Navy Walls, Deep Teal Duvets w/ White Runners, Neon-Green Arched Mirror Booth w/ 4 Lit Cubby Shelves! 18_boys_bedroom_view1.jpg)
   // =========================================================================
   const boysBlueWallMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x12426e, roughness: 0.72, metalness: 0.06 }),
+    new THREE.MeshStandardMaterial({ color: 0x0f3a64, roughness: 0.7, metalness: 0.06 }),
   );
-  // Deep Blue Interior Cladding along West, North & East Boys' walls (video 00:07–00:10)
-  const boysWestClad = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(9.5, 3.3)), boysBlueWallMat);
-  boysWestClad.position.set(-9.07, 1.65, -3.9);
+  const boysCurtainValanceMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x0d2b4e, roughness: 0.75 }),
+  );
+  // Deep Navy Interior Cladding along West, North & East Boys' walls (sealed flush to 3.4m ceiling!)
+  const boysWestClad = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(9.6, 3.44)), boysBlueWallMat);
+  boysWestClad.position.set(-9.07, 1.71, -3.9);
   boysWestClad.rotation.y = Math.PI / 2;
-  const boysNorthClad = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(7.2, 3.3)), boysBlueWallMat);
-  boysNorthClad.position.set(-5.5, 1.65, -8.67);
+  const boysNorthClad = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(7.36, 3.44)), boysBlueWallMat);
+  boysNorthClad.position.set(-5.5, 1.71, -8.67);
   const boysMirrorE = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.05, 0.95, 7.2)), mirrorMat);
   boysMirrorE.position.set(-1.94, 1.82, -5.0);
   const boysMirrorW = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.05, 0.95, 4.8)), mirrorMat);
   boysMirrorW.position.set(-9.02, 1.82, -6.2);
   root.add(boysWestClad, boysNorthClad, boysMirrorE, boysMirrorW);
 
-  // 5 East Beds & 3 West Beds with Dark Frames, White Sheets, Black Pillows & Deep Teal Bed Runners!
+  // Recessed ceiling downlights in Boys' Bedroom
+  for (const gx of [-7.4, -5.5, -3.6]) {
+    for (const gz of [-7.6, -4.6, -1.6]) {
+      const pot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.025, 10)), warmSconceMat);
+      pot.position.set(gx, 3.38, gz);
+      root.add(pot);
+    }
+  }
+
+  // 5 East Beds & 3 West Beds with Dark Frames, Deep TEAL Duvets & Crisp WHITE Foot Runners! (18_boys_bedroom_view1.jpg exact match!)
   const boysEastZs = [-7.8, -6.3, -4.8, -3.3, -1.8];
   for (const bz of boysEastZs) {
-    const b = createDetailedBed(walnutMat, whiteSheetMat, slateFabricMat, blackPillowMat, bedLampMat);
+    const b = createDetailedBed(walnutMat, slateFabricMat, whiteSheetMat, blackPillowMat, bedLampMat, slateFabricMat);
     b.position.set(-3.05, 0, bz);
     b.rotation.y = -Math.PI / 2;
     root.add(b);
+    addContactShadow(-3.05, bz, 2.25, 1.35);
   }
   const boysWestZs = [-7.8, -6.3, -4.8];
   for (const bz of boysWestZs) {
-    const b = createDetailedBed(walnutMat, whiteSheetMat, slateFabricMat, blackPillowMat, bedLampMat);
+    const b = createDetailedBed(walnutMat, slateFabricMat, whiteSheetMat, blackPillowMat, bedLampMat, slateFabricMat);
     b.position.set(-7.95, 0, bz);
     b.rotation.y = Math.PI / 2;
     root.add(b);
+    addContactShadow(-7.95, bz, 2.25, 1.35);
   }
 
-  // 2 Vibrant Red-Orange Lounge Chairs in SW Nook backed by Crisp White & Mustard Curtains + Striped Rug (video 00:45!)
+  // 2 Vibrant Red-Orange Lounge Chairs in SW Nook backed by Dark Scalloped Valance + Icy-Blue & Mustard Curtains + Striped Rug!
   const boysCurtain = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 3.1, 3.0)), curtainMat);
   boysCurtain.position.set(-8.98, 1.6, -1.8);
   const boysMustardDrape = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.15, 3.1, 0.45)), elevGoldMat);
   boysMustardDrape.position.set(-8.96, 1.6, -0.45);
+  const boysValance = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.2, 0.34, 3.3)), boysCurtainValanceMat);
+  boysValance.position.set(-8.92, 3.12, -1.8);
   const boysChairRug = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.15, 0.016, 2.5)), stripedRugMat);
   boysChairRug.position.set(-7.8, 0.014, -1.8);
-  root.add(boysCurtain, boysMustardDrape, boysChairRug);
+  root.add(boysCurtain, boysMustardDrape, boysValance, boysChairRug);
   for (const cz of [-2.4, -1.15]) {
     const ch = createArmchair(crimsonChairMat, darkMetalMat);
     ch.position.set(-8.2, 0, cz);
@@ -2644,24 +2996,54 @@ export function buildHouseScene(
     root.add(ch);
   }
 
-  // Glowing Emerald-Green Backlit Arched Mirror & Wardrobe Cabinet along South Partition Wall (video 00:45!)
-  const boysWardrobe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.4, 2.28, 0.58)), whiteCabinetMat);
-  boysWardrobe.position.set(-5.6, 1.14, 0.58);
+  // Iconic Boys' Bedroom Neon-Green Arched Full-Length Mirror Booth with 4 Glowing Cubby Shelves + Wardrobe along South Wall (18_boys_bedroom_view1.jpg!)
+  const boysWardrobe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.4, 2.38, 0.58)), whiteCabinetMat);
+  boysWardrobe.position.set(-5.6, 1.19, 0.58);
   boysWardrobe.castShadow = true;
-  const boysGlowArch = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.38, 2.18, 0.07)),
-    trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x22c55e,
-        emissive: 0x22c55e,
-        emissiveIntensity: 1.35,
-      }),
-    ),
+  root.add(boysWardrobe);
+
+  const neonGreenMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x34ff78,
+      emissive: 0x10f566,
+      emissiveIntensity: 2.1,
+      roughness: 0.18,
+    }),
   );
-  boysGlowArch.position.set(-3.2, 1.15, 0.27);
-  const boysArchedMirror = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.12, 1.96, 0.09)), mirrorMat);
-  boysArchedMirror.position.set(-3.2, 1.15, 0.26);
-  root.add(boysWardrobe, boysGlowArch, boysArchedMirror);
+  // White architectural kiosk surround projecting slightly in front of wardrobe
+  const mirrorKiosk = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.92, 2.36, 0.18)), whiteCabinetMat);
+  mirrorKiosk.position.set(-3.35, 1.18, 0.28);
+  // Tall neon-green arched mirror halo (rectangular lower frame + half-circle arch top!)
+  const neonMirrorRect = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.18, 1.56, 0.06)), neonGreenMat);
+  neonMirrorRect.position.set(-3.62, 0.94, 0.22);
+  const neonMirrorArch = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.59, 0.59, 0.06, 20, 1, false, 0, Math.PI)),
+    neonGreenMat,
+  );
+  neonMirrorArch.rotation.x = Math.PI / 2;
+  neonMirrorArch.position.set(-3.62, 1.72, 0.22);
+  // Reflective full-length arched mirror glass inset inside neon green arch
+  const boysMirrorRect = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.04, 1.48, 0.075)), mirrorMat);
+  boysMirrorRect.position.set(-3.62, 0.94, 0.21);
+  const boysMirrorArch = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.52, 0.52, 0.075, 20, 1, false, 0, Math.PI)),
+    mirrorMat,
+  );
+  boysMirrorArch.rotation.x = Math.PI / 2;
+  boysMirrorArch.position.set(-3.62, 1.68, 0.21);
+  // 4 stacked glowing neon-green-lit display cubby shelves along the right column of the mirror booth!
+  for (let i = 0; i < 4; i++) {
+    const cy = 0.44 + i * 0.46;
+    const cubbyBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.38, 0.34, 0.05)), neonGreenMat);
+    cubbyBack.position.set(-2.72, cy, 0.24);
+    const cubbyShelf = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.04, 0.16)), whiteCabinetMat);
+    cubbyShelf.position.set(-2.72, cy - 0.17, 0.22);
+    root.add(cubbyBack, cubbyShelf);
+  }
+  // Neon-green floor toe-kick underglow bar
+  const neonKick = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.88, 0.05, 0.12)), neonGreenMat);
+  neonKick.position.set(-3.35, 0.04, 0.2);
+  root.add(mirrorKiosk, neonMirrorRect, neonMirrorArch, boysMirrorRect, boysMirrorArch, neonKick);
 
   // =========================================================================
   // 14. STORAGE ROOM (Pastel Peach Walls, Black Ceiling, Green/White Striped Rug, Grey Roll-Up Shutter! Video 00:48–00:51)
@@ -2929,15 +3311,15 @@ export function buildHouseScene(
       roughness: 0.68,
     }),
   );
-  const confBlueNorth = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(8.12, 3.32)), confBlueWallMat);
-  confBlueNorth.position.set(4.72, 1.66, -15.86);
-  const confBlueNorthEast = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.32, 3.32)), confBlueWallMat);
-  confBlueNorthEast.position.set(10.68, 1.66, -15.86);
-  const confBlueNorthLintel = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.3, 0.98)), confBlueWallMat);
-  confBlueNorthLintel.position.set(9.4, 2.84, -15.86);
+  const confBlueNorth = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(8.16, 3.46)), confBlueWallMat);
+  confBlueNorth.position.set(4.72, 1.72, -15.86);
+  const confBlueNorthEast = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.36, 3.46)), confBlueWallMat);
+  confBlueNorthEast.position.set(10.68, 1.72, -15.86);
+  const confBlueNorthLintel = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.36, 1.12)), confBlueWallMat);
+  confBlueNorthLintel.position.set(9.4, 2.9, -15.86);
   root.add(confBlueNorth, confBlueNorthEast, confBlueNorthLintel);
 
-  // Crimson Red South Wall Glow Liner (right side when facing East!)
+  // Crimson Red South Wall Glow Liner (right side when facing East, sealed flush to ceiling!)
   const confRedGlowMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0x99141c,
@@ -2946,8 +3328,8 @@ export function buildHouseScene(
       roughness: 0.68,
     }),
   );
-  const confRedSouth = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(10.5, 3.32)), confRedGlowMat);
-  confRedSouth.position.set(5.95, 1.66, -11.55);
+  const confRedSouth = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(10.6, 3.46)), confRedGlowMat);
+  confRedSouth.position.set(5.95, 1.72, -11.55);
   confRedSouth.rotation.y = Math.PI;
   root.add(confRedSouth);
 
@@ -2972,15 +3354,50 @@ export function buildHouseScene(
     root.add(canS, lensS);
   }
 
-  // Iconic 3D Woven/Staggered Warm Pale-Wood Architectural Lattice Backdrop Wall (East Wall, video 00:22–00:25!)
-  const wovenWoodLight = trackMat(new THREE.MeshStandardMaterial({ color: 0xe6cb9e, roughness: 0.56 }));
+  // Iconic 3D Backlit Woven Rattan/Bamboo Lattice Backdrop Wall (East Wall, blended with confession_room__wall_woven_rattan_panels.jpg — 21 & 22 reference frames!)
+  const wovenWoodLight = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xf2d9ab,
+      map: textures.rattanWeaveColor,
+      bumpMap: textures.rattanWeaveBump,
+      bumpScale: 0.032,
+      roughness: 0.54,
+    }),
+  );
   const wovenWoodBlueTint = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xbdd4f2, emissive: 0x1d4ed8, emissiveIntensity: 0.25, roughness: 0.55 }),
+    new THREE.MeshStandardMaterial({
+      color: 0xc2daf8,
+      map: textures.rattanWeaveColor,
+      bumpMap: textures.rattanWeaveBump,
+      bumpScale: 0.032,
+      emissive: 0x1d4ed8,
+      emissiveIntensity: 0.34,
+      roughness: 0.52,
+    }),
+  );
+  const wovenWoodPurpleTint = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xe6c8f5,
+      map: textures.rattanWeaveColor,
+      bumpMap: textures.rattanWeaveBump,
+      bumpScale: 0.032,
+      emissive: 0x9333ea,
+      emissiveIntensity: 0.28,
+      roughness: 0.52,
+    }),
   );
   const wovenWoodRedTint = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xf2c2be, emissive: 0xdc2626, emissiveIntensity: 0.25, roughness: 0.55 }),
+    new THREE.MeshStandardMaterial({
+      color: 0xf6c2be,
+      map: textures.rattanWeaveColor,
+      bumpMap: textures.rattanWeaveBump,
+      bumpScale: 0.032,
+      emissive: 0xdc2626,
+      emissiveIntensity: 0.34,
+      roughness: 0.52,
+    }),
   );
-  const latticeBacking = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 3.1, 3.8)), darkMetalMat);
+  const latticeBacking = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 3.16, 4.0)), darkMetalMat);
   latticeBacking.position.set(11.18, 1.6, -13.7);
   root.add(latticeBacking);
 
@@ -2988,11 +3405,17 @@ export function buildHouseScene(
     for (let col = 0; col < 7; col++) {
       const bz = -15.35 + col * 0.55;
       const by = 0.42 + row * 0.46;
-      const protrude = (row + col) % 2 === 0 ? 0.18 : 0.09;
+      const protrude = (row + col) % 2 === 0 ? 0.19 : 0.095;
       const blockMat =
-        col <= 1 ? wovenWoodBlueTint : col >= 5 ? wovenWoodRedTint : wovenWoodLight;
+        col <= 1
+          ? wovenWoodBlueTint
+          : col === 2
+            ? wovenWoodPurpleTint
+            : col >= 5
+              ? wovenWoodRedTint
+              : wovenWoodLight;
       const block = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(protrude, 0.36, 0.46)),
+        trackGeo(new THREE.BoxGeometry(protrude, 0.37, 0.47)),
         blockMat,
       );
       block.position.set(11.12 - protrude * 0.5, by, bz);
@@ -3014,18 +3437,39 @@ export function buildHouseScene(
   eyeHalo.rotation.y = Math.PI / 2;
   root.add(eyeHalo);
 
-  // Authentic Attached 2025 Pinoy Big Brother Eye Logo PNG mounted prominently on the woven wood centerpiece!
+  // Authentic Attached 2025 Pinoy Big Brother Eye Logo PNG mounted prominently on the woven rattan centerpiece!
   const confEyeLogo = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(2.15, 1.44)), pbbEyeMat);
   confEyeLogo.position.set(10.84, 1.88, -13.7);
   confEyeLogo.rotation.y = -Math.PI / 2;
   root.add(confEyeLogo);
 
-  // Iconic Curved Yellow-Gold & Teal-Blue Confession Crescent Sofa + Colorful Throw Pillows (video 00:20–00:22!)
+  // Iconic Curved Yellow-Gold & Powder-Blue Confession Crescent Sofa + Sculptural 5-Petal Pink Flower Cushions & Satin Pillows (21_confession_room_view1.jpg!)
   const mustardSofaMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xe6ad1e, map: textures.fabricColor, roughness: 0.78 }),
+    new THREE.MeshStandardMaterial({
+      color: 0xe6ad1e,
+      map: textures.fabricColor,
+      bumpMap: textures.fabricBump,
+      bumpScale: 0.014,
+      roughness: 0.76,
+    }),
   );
   const tealSofaMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x0d7a96, map: textures.fabricColor, roughness: 0.78 }),
+    new THREE.MeshStandardMaterial({
+      color: 0x16809e,
+      map: textures.fabricColor,
+      bumpMap: textures.fabricBump,
+      bumpScale: 0.014,
+      roughness: 0.76,
+    }),
+  );
+  const purpleSatinMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x7c3aed,
+      bumpMap: textures.fabricBump,
+      bumpScale: 0.01,
+      roughness: 0.42,
+      metalness: 0.08,
+    }),
   );
   const confSofa = new THREE.Group();
   confSofa.position.set(9.05, 0, -13.7);
@@ -3045,18 +3489,31 @@ export function buildHouseScene(
     seg.add(back);
     confSofa.add(seg);
   }
-  // Vibrant Multi-Color Accent Pillows piled along the Confession Sofa (pink, yellow, coral, teal)
-  const pillowPalette = [pinkPillowMat, mustardSofaMat, terracottaFabricMat, tealSofaMat, pinkPillowMat];
-  pillowPalette.forEach((pMat, idx) => {
-    const p = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.18, 0.34, 0.36)), pMat);
-    p.position.set(0.1 - Math.abs(idx - 2) * 0.11, 0.62, -1.0 + idx * 0.5);
-    p.rotation.z = -0.22;
-    p.rotation.y = (idx - 2) * 0.15;
-    confSofa.add(p);
-  });
+  // Sculptural 5-Petal Pink Flower Cushions + Round Velvet Teal & Purple Satin Pillows!
+  for (const [fz, fRot] of [
+    [-0.95, 0.28],
+    [0.95, -0.28],
+  ]) {
+    const flower = createFlowerCushion(pinkPillowMat, mustardSofaMat);
+    flower.position.set(-0.08, 0.62, fz);
+    flower.rotation.y = -Math.PI / 2 + fRot;
+    confSofa.add(flower);
+  }
+  const roundVelvetL = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.19, 0.19, 0.11, 16)), tealSofaMat);
+  roundVelvetL.rotation.z = Math.PI / 2 - 0.18;
+  roundVelvetL.position.set(0.08, 0.6, -0.42);
+  const roundVelvetR = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.18, 0.18, 0.11, 16)), purpleSatinMat);
+  roundVelvetR.rotation.z = Math.PI / 2 - 0.18;
+  roundVelvetR.position.set(0.08, 0.6, 0.42);
+  const centerFlower = createFlowerCushion(pinkPillowMat, brightWhitePillowMat);
+  centerFlower.scale.setScalar(0.86);
+  centerFlower.position.set(0.1, 0.62, 0);
+  centerFlower.rotation.y = -Math.PI / 2;
+  confSofa.add(roundVelvetL, roundVelvetR, centerFlower);
   root.add(confSofa);
+  addContactShadow(9.05, -13.7, 1.55, 3.2);
 
-  // Soft Tan Organic Oval Rug + Curved Boom Microphone + Beige Vanity Seat & Mint Ceramic Vase (video 00:21!)
+  // Soft Tan Organic Oval Rug + Curved Boom Microphone + Woven Rattan Pouf & Mottled Mint Ceramic Vase (21_confession_room_view1.jpg!)
   const confOval = new THREE.Mesh(
     trackGeo(new THREE.CylinderGeometry(1.55, 1.55, 0.025, 28)),
     trackMat(new THREE.MeshStandardMaterial({ color: 0xbba484, roughness: 0.92 })),
@@ -3065,14 +3522,16 @@ export function buildHouseScene(
   confOval.position.set(7.45, 0.02, -13.7);
   root.add(confOval);
 
-  // Curved Wood-Finish Boom Microphone Stand in front of Sofa (Interactive Confession Spotlight Switch!)
-  const intercomPed = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.12, 0.18, 0.92, 12)), darkMetalMat);
+  // Sleek Studio Boom Microphone Stand in front of Sofa (Interactive Confession Spotlight Switch!)
+  const intercomBase = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.16, 0.19, 0.04, 14)), darkMetalMat);
+  intercomBase.position.set(7.75, 0.02, -12.65);
+  const intercomPed = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.028, 0.036, 0.92, 10)), darkMetalMat);
   intercomPed.position.set(7.75, 0.46, -12.65);
-  const boomArm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.05, 0.05, 1.25)), darkMetalMat);
-  boomArm.position.set(7.95, 0.92, -13.15);
+  const boomArm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.026, 0.026, 1.25)), darkMetalMat);
+  boomArm.position.set(7.92, 0.92, -13.15);
   boomArm.rotation.x = -0.18;
-  const micHead = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.065, 10, 10)), charcoalFabricMat);
-  micHead.position.set(7.95, 1.03, -13.72);
+  const micHead = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.058, 10, 10)), charcoalFabricMat);
+  micHead.position.set(7.92, 1.03, -13.72);
   registerInteractable(intercomPed, {
     id: 'sys_confession',
     label: 'Confession Room Microphone',
@@ -3080,59 +3539,98 @@ export function buildHouseScene(
     kind: 'system',
     targetId: 'confession',
   });
-  root.add(intercomPed, boomArm, micHead);
+  root.add(intercomBase, intercomPed, boomArm, micHead);
 
-  // Foreground Beige Curved Stool + Mint-Green Sculptural Ceramic Vase (video 00:21!)
-  const confStool = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.42, 0.38, 0.46, 16)), creamFabricMat);
+  // Foreground Woven Rattan Round Pouf + Mint-Green Sculptural Ceramic Vase (21_confession_room_view1.jpg!)
+  const confStool = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.42, 0.38, 0.46, 16)), wovenWoodLight);
   confStool.position.set(6.75, 0.23, -13.65);
-  const mintVaseMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x7bcbb4, roughness: 0.26, metalness: 0.08 }));
+  const mintVaseMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x7bcbb4, roughness: 0.24, metalness: 0.1 }));
   const confVase = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.28, 16, 14)), mintVaseMat);
   confVase.scale.set(1, 1.18, 1);
   confVase.position.set(6.85, 0.34, -12.92);
   root.add(confStool, confVase);
 
   // =========================================================================
-  // 17. ACTIVITY AREA (Two-Tone Orange Lower / Lime-Green Upper Walls, Matte Black Truss Ceiling!)
+  // 17. ACTIVITY AREA (Iconic Diagonal Lime-Green over Burnt-Orange Walls, Glowing "PILIPINAS" Sign, Matte Black Truss Ceiling! 20_activity_area_view2.jpg)
   // =========================================================================
-  const activityOrangeMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xdf5a18, roughness: 0.78, metalness: 0.02 }),
+  const activityWallMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: textures.activityWallColor,
+      bumpMap: textures.plasterBump,
+      bumpScale: 0.008,
+      roughness: 0.74,
+      metalness: 0.02,
+    }),
   );
-  // Crisp bright orange lower wall band (y = 0..1.72) around all 4 interior walls (matching video 00:16–00:19!)
-  const actOrangeN = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(17.6, 1.72)), activityOrangeMat);
-  actOrangeN.position.set(4.7, 0.86, -25.67);
-  const actOrangeW = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(9.6, 1.72)), activityOrangeMat);
-  actOrangeW.position.set(-4.07, 0.86, -20.9);
-  actOrangeW.rotation.y = Math.PI / 2;
-  const actOrangeE = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(9.6, 1.72)), activityOrangeMat);
-  actOrangeE.position.set(13.47, 0.86, -20.9);
-  actOrangeE.rotation.y = -Math.PI / 2;
-  root.add(actOrangeN, actOrangeW, actOrangeE);
-  // South Activity wall orange band segments cleanly skipping the two doorways ([-1.4..0.2] and [8.8..10.0])
+  // Full-height two-tone diagonal lime-green over burnt-orange walls around all 4 sides of Activity Arena!
+  const actWallN = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(17.6, ACTIVITY_HEIGHT)), activityWallMat);
+  actWallN.position.set(4.7, ACTIVITY_HEIGHT * 0.5, -25.67);
+  const actWallW = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(9.6, ACTIVITY_HEIGHT)), activityWallMat);
+  actWallW.position.set(-4.07, ACTIVITY_HEIGHT * 0.5, -20.9);
+  actWallW.rotation.y = Math.PI / 2;
+  const actWallE = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(9.6, ACTIVITY_HEIGHT)), activityWallMat);
+  actWallE.position.set(13.47, ACTIVITY_HEIGHT * 0.5, -20.9);
+  actWallE.rotation.y = -Math.PI / 2;
+  root.add(actWallN, actWallW, actWallE);
+  // South Activity wall two-tone segments cleanly skipping the two doorways ([-1.4..0.2] and [8.8..10.0])
   for (const [xA, xB] of [
     [-4.1, -1.42],
     [0.22, 8.78],
     [10.02, 13.5],
   ]) {
-    const seg = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(xB - xA, 1.72)), activityOrangeMat);
-    seg.position.set((xA + xB) * 0.5, 0.86, -16.13);
+    const seg = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(xB - xA, ACTIVITY_HEIGHT)), activityWallMat);
+    seg.position.set((xA + xB) * 0.5, ACTIVITY_HEIGHT * 0.5, -16.13);
     seg.rotation.y = Math.PI;
     root.add(seg);
   }
 
-  // Overhead matte black industrial steel ceiling trusses spanning the 17.8m wide arena
+  // Iconic Bold Red-on-Lime "PILIPINAS" Wall Sign (mounted prominently on North & West Arena Walls — 20_activity_area_view2.jpg!)
+  const pilipinasMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: textures.pilipinasSignColor,
+      emissive: 0xffffff,
+      emissiveMap: textures.pilipinasSignColor,
+      emissiveIntensity: 0.1,
+      transparent: true,
+      alphaTest: 0.1,
+      roughness: 0.44,
+    }),
+  );
+  const pilipinasSignW = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.8, 0.95)), pilipinasMat);
+  pilipinasSignW.position.set(-4.02, 3.05, -20.9);
+  pilipinasSignW.rotation.y = Math.PI / 2;
+  const pilipinasSignN = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.8, 0.95)), pilipinasMat);
+  pilipinasSignN.position.set(10.1, 3.05, -25.63);
+  root.add(pilipinasSignW, pilipinasSignN);
+
+  // Overhead matte black industrial steel ceiling trusses + HVAC ducts spanning the 17.8m wide arena
   for (let tz = -24.2; tz <= -17.6; tz += 2.2) {
     const truss = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(17.4, 0.24, 0.18)), darkMetalMat);
     truss.position.set(4.7, ACTIVITY_HEIGHT - 0.35, tz);
     root.add(truss);
   }
+  const arenaDuct = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(16.8, 0.32, 0.54)), darkMetalMat);
+  arenaDuct.position.set(4.7, ACTIVITY_HEIGHT - 0.65, -20.9);
+  root.add(arenaDuct);
   // Task Stage Podium on North Wall + PBB Eye Broadcast Emblem
   const stage = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.8, 0.38, 2.2)), darkMetalMat);
   stage.position.set(4.7, 0.19, -24.5);
   stage.receiveShadow = true;
   root.add(stage);
 
-  const arenaEye = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.4, 2.28)), pbbEyeMat);
-  arenaEye.position.set(4.7, 3.25, -25.64);
+  const arenaEyeMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: textures.pbbEyeTexture,
+      emissive: 0xffffff,
+      emissiveMap: textures.pbbEyeTexture,
+      emissiveIntensity: 0.14,
+      transparent: true,
+      alphaTest: 0.12,
+      roughness: 0.35,
+    }),
+  );
+  const arenaEye = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.4, 2.28)), arenaEyeMat);
+  arenaEye.position.set(4.7, 3.25, -25.62);
   root.add(arenaEye);
 
   // =========================================================================

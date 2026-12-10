@@ -20,6 +20,13 @@ export default defineConfig(() => {
           'pwa-maskable-512x512.png',
           'assets/aistudio/blueprint-ng-new-house-v0-cizw9a0l2x0i1_29834a7f.jpeg',
           'assets/aistudio/Pinoy_Big_Brother_eye__2025_.svg_e8903a32.png',
+          'textures/pbb/living_area__floor_wood_planks.jpg',
+          'textures/pbb/elevator_entrance__capiz_lattice_side_panel.jpg',
+          'textures/pbb/laundry__wall_gray_concrete.jpg',
+          'textures/pbb/external_den__floor_artificial_grass.jpg',
+          'textures/pbb/girls_bedroom__floor_gray_wood.jpg',
+          'textures/pbb/storage_room__rug_green_white_stripes.jpg',
+          'textures/pbb/confession_room__wall_woven_rattan_panels.jpg',
         ],
         manifest: {
           id: '/',
