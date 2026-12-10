@@ -1,0 +1,6 @@
+{
+  "name": "House 1:1 Interactive Walkthrough",
+  "description": "Playable 1:1 photorealistic 3D architectural recreation of the house blueprint with real-time physics, interactive Control Room, and 14-camera live CCTV surveillance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

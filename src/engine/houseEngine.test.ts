@@ -1,0 +1,162 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  CCTV_CAMERAS,
+  DOORS,
+  FURNITURE_COLLIDERS,
+  HOUSE_WALLS,
+  ROOMS,
+  ROOM_MAP,
+  buildDoorColliders,
+  buildStaticWallColliders,
+  getRoomAtPosition,
+} from './houseLayout';
+import {
+  createInitialPhysicsProps,
+  createPlayerBody,
+  resolveCircleVsAabbs,
+  stepPhysicsProps,
+  stepPlayerPhysics,
+} from './physics';
+import {
+  applyLightingPreset,
+  createInitialHouseSystems,
+  setRoomBrightness,
+  toggleDoorLockGroup,
+  toggleRoomLight,
+} from './houseControls';
+
+test('blueprint defines all 16 distinct rooms including Control Room and 14 CCTV cameras', () => {
+  assert.equal(ROOMS.length, 16);
+  assert.ok(ROOM_MAP.control_room, 'Control Room exists');
+  assert.ok(ROOM_MAP.confession, 'Confession Room exists');
+  assert.ok(ROOM_MAP.activity, 'Activity Area exists');
+  assert.ok(ROOM_MAP.external_den, 'External Den exists');
+  assert.ok(ROOM_MAP.sauna, 'Sauna exists');
+  assert.ok(ROOM_MAP.elevator, 'Elevator Entrance exists');
+  assert.equal(CCTV_CAMERAS.length, 14);
+});
+
+test('every room spawn point sits inside its bounds and free of wall/furniture collisions', () => {
+  const staticCols = [...buildStaticWallColliders(HOUSE_WALLS), ...FURNITURE_COLLIDERS];
+  for (const room of ROOMS) {
+    const sp = room.spawnPoint;
+    const detected = getRoomAtPosition(sp.x, sp.z);
+    assert.equal(
+      detected.id,
+      room.id,
+      `Spawn for ${room.id} resolved to ${detected.id}`,
+    );
+    const res = resolveCircleVsAabbs(sp.x, sp.z, 0.34, staticCols, 0);
+    const drift = Math.hypot(res.x - sp.x, res.z - sp.z);
+    assert.ok(
+      drift < 0.08,
+      `Spawn for ${room.id} should not collide with static geometry (drift=${drift.toFixed(3)})`,
+    );
+  }
+});
+
+test('first-person player moves forward, jumps with gravity, and slides against closed walls', () => {
+  const staticCols = [...buildStaticWallColliders(HOUSE_WALLS), ...FURNITURE_COLLIDERS];
+  const spawn = ROOM_MAP.living.spawnPoint;
+  const player = createPlayerBody(spawn.x, spawn.z);
+
+  // Move forward for 0.5s
+  for (let i = 0; i < 25; i++) {
+    stepPlayerPhysics(
+      player,
+      { forward: 1, right: 0, sprint: false, crouch: false, jumpPressed: false, yaw: 0 },
+      staticCols,
+      0.02,
+    );
+  }
+  assert.ok(player.z < spawn.z - 0.8, 'Player walked forward into open space');
+
+  // Trigger jump
+  const jumpRes = stepPlayerPhysics(
+    player,
+    { forward: 0, right: 0, sprint: false, crouch: false, jumpPressed: true, yaw: 0 },
+    staticCols,
+    0.02,
+  );
+  assert.equal(jumpRes.jumped, true);
+  assert.ok(player.y > 0, 'Player left the floor on jump');
+
+  // Let gravity land the player back on the ground
+  let landed = false;
+  for (let i = 0; i < 60; i++) {
+    const r = stepPlayerPhysics(
+      player,
+      { forward: 0, right: 0, sprint: false, crouch: false, jumpPressed: false, yaw: 0 },
+      staticCols,
+      0.02,
+    );
+    if (r.landed) landed = true;
+  }
+  assert.equal(landed, true);
+  assert.equal(player.y, 0);
+
+  // Verify closed doors create colliders and open doors remove them
+  const closedColliders = buildDoorColliders(DOORS, {});
+  assert.equal(closedColliders.length, DOORS.length);
+  const allOpenProgress = Object.fromEntries(DOORS.map((d) => [d.id, 1]));
+  const openColliders = buildDoorColliders(DOORS, allOpenProgress);
+  assert.equal(openColliders.length, 0);
+});
+
+test('rigid-body physics props fall with gravity and bounce off the floor', () => {
+  const staticCols = buildStaticWallColliders(HOUSE_WALLS);
+  const props = createInitialPhysicsProps();
+  const ball = props[0];
+  const player = createPlayerBody(0, 16);
+  ball.y = 2.0;
+  ball.vy = 0;
+
+  let maxImpact = 0;
+  for (let i = 0; i < 60; i++) {
+    const { maxImpactSpeed } = stepPhysicsProps(props, player, staticCols, 0.02);
+    maxImpact = Math.max(maxImpact, maxImpactSpeed);
+  }
+  assert.ok(maxImpact > 2.5, 'Dropped ball generated real floor impact bounce');
+  assert.ok(ball.y >= ball.halfHeight - 1e-4, 'Ball never tunnels beneath floor');
+});
+
+test('control room presets, individual room light toggles, and door locks update cleanly', () => {
+  let sys = createInitialHouseSystems();
+  assert.equal(sys.lights.living.on, true);
+
+  sys = toggleRoomLight(sys, 'living');
+  assert.equal(sys.lights.living.on, false);
+
+  sys = setRoomBrightness(sys, 'confession', 45);
+  assert.equal(sys.lights.confession.on, true);
+  assert.equal(sys.lights.confession.brightness, 45);
+
+  sys = applyLightingPreset(sys, 'lockdown');
+  assert.equal(sys.activePreset, 'lockdown');
+  assert.equal(sys.alarmMode, true);
+  assert.equal(sys.doorLocks.bedrooms, true);
+
+  sys = toggleDoorLockGroup(sys, 'bedrooms');
+  assert.equal(sys.doorLocks.bedrooms, false);
+});
+
+test('all 14 CCTV cameras mathematically aim toward their room lookTarget (never backward into a wall)', () => {
+  for (const cam of CCTV_CAMERAS) {
+    // Three.js camera forward vector for YXZ Euler (baseYaw, basePitch)
+    const cosP = Math.cos(cam.basePitch);
+    const fwdX = -Math.sin(cam.baseYaw) * cosP;
+    const fwdY = Math.sin(cam.basePitch);
+    const fwdZ = -Math.cos(cam.baseYaw) * cosP;
+
+    const dx = cam.lookTarget.x - cam.position.x;
+    const dy = cam.lookTarget.y - cam.position.y;
+    const dz = cam.lookTarget.z - cam.position.z;
+    const len = Math.hypot(dx, dy, dz);
+    const dot = (fwdX * dx + fwdY * dy + fwdZ * dz) / len;
+    assert.ok(
+      dot > 0.999,
+      `${cam.code} (${cam.name}) forward vector must align with lookTarget (dot=${dot.toFixed(4)})`,
+    );
+  }
+});
