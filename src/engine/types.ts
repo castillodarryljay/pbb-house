@@ -158,6 +158,52 @@ export interface CctvUiState {
   zoom: number; // 1.0..2.8
 }
 
+export type PlayerPosture = 'standing' | 'sitting' | 'lying';
+
+export type ApplianceAction =
+  | 'washer'
+  | 'cooktop'
+  | 'fridge'
+  | 'pantry'
+  | 'toilet_bath1'
+  | 'toilet_bath2'
+  | 'shower_bath1'
+  | 'shower_bath2'
+  | 'sink_bath1'
+  | 'sink_bath2'
+  | 'sink_corridor'
+  | 'dumbbells'
+  | 'storage_supplies'
+  | 'storage_shutter'
+  | 'mirror'
+  | 'coffee_table'
+  | 'vanity'
+  | 'wardrobe'
+  | 'pbb_stage';
+
+export interface InteractSpot {
+  id: string;
+  label: string;
+  actionHint: string;
+  kind: 'seat' | 'bed' | 'appliance';
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+  /** Seated or lying camera pose when kind is 'seat' or 'bed' */
+  pose?: {
+    x: number;
+    eyeY: number;
+    z: number;
+    yaw: number;
+    pitch?: number;
+  };
+  /** Action identifier when kind is 'appliance' */
+  applianceAction?: ApplianceAction;
+}
+
 export interface InteractPrompt {
   id: string;
   label: string;
@@ -168,7 +214,10 @@ export interface InteractPrompt {
     | 'control_desk'
     | 'cctv_desk'
     | 'physics_prop'
-    | 'system';
+    | 'system'
+    | 'seat'
+    | 'bed'
+    | 'appliance';
   targetId: string;
 }
 
@@ -183,6 +232,8 @@ export interface PlayerTelemetry {
   inElevatorCab: boolean;
   elevatorMoving: boolean;
   crouching: boolean;
+  posture: PlayerPosture;
+  postureLabel: string | null;
   holdingPropLabel: string | null;
   pointerLocked: boolean;
   interactPrompt: InteractPrompt | null;

@@ -9,12 +9,14 @@ import {
   WALL_HEIGHT,
   WALL_THICKNESS,
 } from './houseLayout';
+import { buildHouseInteractSpots } from './houseInteractSpots';
 import { optimizeStaticSceneMeshes } from './sceneOptimizer';
 import type { ProceduralTextureBank } from './textures';
 import type {
   DoorDef,
   FloorMaterialType,
   InteractPrompt,
+  InteractSpot,
   PhysicsPropState,
   RoomId,
 } from './types';
@@ -47,6 +49,7 @@ export interface BuiltHouseScene {
   doors: Map<string, DoorRuntime>;
   roomLights: Map<RoomId, RoomLightingNodes>;
   interactables: THREE.Object3D[];
+  interactSpots: InteractSpot[];
   physicsMeshes: Map<string, THREE.Object3D>;
   controlMonitors: ControlMonitorMesh[];
   tvMaterial: THREE.MeshStandardMaterial;
@@ -58,6 +61,12 @@ export interface BuiltHouseScene {
   saunaSteamGroup: THREE.Group;
   treadmillBelt: THREE.Mesh;
   faucetStream: THREE.Mesh;
+  cooktopGlow: THREE.Group;
+  washerDrum: THREE.Group;
+  bath1ShowerStream: THREE.Mesh;
+  bath2ShowerStream: THREE.Mesh;
+  bath1SinkStream: THREE.Mesh;
+  bath2SinkStream: THREE.Mesh;
   confessionRingMat: THREE.MeshStandardMaterial;
   alarmBeacons: THREE.MeshStandardMaterial[];
   dispose: () => void;
@@ -79,10 +88,11 @@ function makeSignTexture(title: string, bg: string, fg: string): THREE.CanvasTex
   ctx.strokeRect(10, 10, 492, 108);
   ctx.globalAlpha = 1;
   ctx.fillStyle = fg;
-  ctx.font = 'bold 42px sans-serif';
+  const fontSize = title.length > 18 ? 32 : title.length > 14 ? 36 : 42;
+  ctx.font = `bold ${fontSize}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(title, 256, 66);
+  ctx.fillText(title, 256, 66, 464);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -1450,6 +1460,24 @@ export function buildHouseScene(
   cooktop.position.set(-6.8, 0.955, 10.05);
   root.add(cooktop);
 
+  const cooktopGlow = new THREE.Group();
+  const burnerGlowMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xff5a1f,
+      emissive: 0xff3b10,
+      emissiveIntensity: 2.2,
+      roughness: 0.2,
+    }),
+  );
+  for (const bx of [-7.04, -6.56]) {
+    const ring = new THREE.Mesh(trackGeo(new THREE.RingGeometry(0.08, 0.14, 20)), burnerGlowMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(bx, 0.974, 10.05);
+    cooktopGlow.add(ring);
+  }
+  cooktopGlow.visible = false;
+  root.add(cooktopGlow);
+
   // Sleek Light-Grey Concrete Kitchen Island with Vibrant Orange Curved East Accent + Black Overhead Hood! (video 00:11 & 00:27!)
   const islandBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.5, 0.88, 0.96)), kitchenConcreteMat);
   islandBase.position.set(-4.7, 0.44, 11.65);
@@ -2146,13 +2174,53 @@ export function buildHouseScene(
     root.add(tank, flushBtn, bowlBase, bowlRim);
   }
 
+  const waterSprayMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xbae6fd,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.35,
+      transparent: true,
+      opacity: 0.52,
+      depthWrite: false,
+    }),
+  );
+  const bath1ShowerStream = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.11, 0.24, 2.15, 12, 1, true)),
+    waterSprayMat,
+  );
+  bath1ShowerStream.position.set(1.84, 1.22, 9.16);
+  bath1ShowerStream.visible = false;
+  const bath2ShowerStream = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.11, 0.24, 2.15, 12, 1, true)),
+    waterSprayMat,
+  );
+  bath2ShowerStream.position.set(8.36, 1.22, 9.16);
+  bath2ShowerStream.visible = false;
+  const bath1SinkStream = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.011, 0.015, 0.24, 8)),
+    waterSprayMat,
+  );
+  bath1SinkStream.position.set(3.68, 0.98, 9.26);
+  bath1SinkStream.visible = false;
+  const bath2SinkStream = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.011, 0.015, 0.24, 8)),
+    waterSprayMat,
+  );
+  bath2SinkStream.position.set(6.52, 0.98, 9.26);
+  bath2SinkStream.visible = false;
+  root.add(bath1ShowerStream, bath2ShowerStream, bath1SinkStream, bath2SinkStream);
+
   // Laundry Front-Load White Washing Machine + Matte Black Upright Cabinet + Open Purple-LED Console Shelf! (video 00:21–00:23!)
   const washer = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.72, 0.92, 0.72)), whiteCabinetMat);
   washer.position.set(10.85, 0.46, 4.55);
   washer.castShadow = true;
-  const washerDrum = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 0.06, 16)), darkMetalMat);
-  washerDrum.rotation.x = Math.PI / 2;
+  const washerDrum = new THREE.Group();
   washerDrum.position.set(10.85, 0.48, 4.92);
+  const washerDoorRing = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 0.06, 16)), darkMetalMat);
+  washerDoorRing.rotation.x = Math.PI / 2;
+  const washerPaddle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.05, 0.07)), cyanCabinetMat);
+  washerPaddle.position.z = 0.012;
+  washerDrum.add(washerDoorRing, washerPaddle);
   const blackCabinet = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.74, 1.85, 0.7)), darkMetalMat);
   blackCabinet.position.set(9.75, 0.925, 4.55);
   blackCabinet.castShadow = true;
@@ -3159,6 +3227,12 @@ export function buildHouseScene(
     saunaSteamGroup,
     treadmillBelt,
     faucetStream,
+    cooktopGlow,
+    washerDrum,
+    bath1ShowerStream,
+    bath2ShowerStream,
+    bath1SinkStream,
+    bath2SinkStream,
     ...physicsMeshes.values(),
   ];
   const dynamicMaterials = new Set<THREE.Material>([
@@ -3188,11 +3262,14 @@ export function buildHouseScene(
 
   optimizeStaticSceneMeshes(root, dynamicRoots, dynamicMaterials, trackGeo);
 
+  const interactSpots = buildHouseInteractSpots();
+
   return {
     root,
     doors,
     roomLights,
     interactables,
+    interactSpots,
     physicsMeshes,
     controlMonitors,
     tvMaterial,
@@ -3204,6 +3281,12 @@ export function buildHouseScene(
     saunaSteamGroup,
     treadmillBelt,
     faucetStream,
+    cooktopGlow,
+    washerDrum,
+    bath1ShowerStream,
+    bath2ShowerStream,
+    bath1SinkStream,
+    bath2SinkStream,
     confessionRingMat,
     alarmBeacons,
     dispose: () => {

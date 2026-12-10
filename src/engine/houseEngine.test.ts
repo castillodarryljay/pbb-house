@@ -15,9 +15,11 @@ import {
   getRoomAtPosition,
   isInsideElevatorCab,
 } from './houseLayout';
+import { buildHouseInteractSpots } from './houseInteractSpots';
 import {
   createInitialPhysicsProps,
   createPlayerBody,
+  raycastInteractSpots,
   resolveCircleVsAabbs,
   stepPhysicsProps,
   stepPlayerPhysics,
@@ -251,5 +253,46 @@ test('optimizeStaticSceneMeshes collapses repeated static meshes into single mat
   sharedMat.dispose();
   dynamicMat.dispose();
 });
+
+test('all chairs, sofas, beds, stools, toilets, showers, and appliances register valid InteractSpots and raycast accurately', () => {
+  const spots = buildHouseInteractSpots();
+  assert.ok(spots.length >= 65, `Expected 65+ interactable house spots, got ${spots.length}`);
+
+  const beds = spots.filter((s) => s.kind === 'bed');
+  const seats = spots.filter((s) => s.kind === 'seat');
+  const appliances = spots.filter((s) => s.kind === 'appliance');
+
+  // 7 Girls beds + 8 Boys beds + 2 External Den sun loungers = 17 lie-down beds
+  assert.equal(beds.length, 17);
+  assert.ok(seats.length >= 35, `Expected 35+ chairs/sofas/stools/benches, got ${seats.length}`);
+  assert.ok(appliances.length >= 15, `Expected 15+ interactive appliances/fixtures, got ${appliances.length}`);
+
+  // Every seat & bed must have a valid finite pose inside the house
+  for (const s of [...beds, ...seats]) {
+    assert.ok(s.pose, `${s.id} must define a camera pose`);
+    assert.ok(Number.isFinite(s.pose.x) && Number.isFinite(s.pose.eyeY) && Number.isFinite(s.pose.z));
+    assert.ok(s.pose.eyeY >= 0.7 && s.pose.eyeY <= 1.45, `${s.id} eyeY out of natural range`);
+  }
+
+  // Raycast directly at Living Area Yellow Sofa from Living Area standing position
+  const sofaHit = raycastInteractSpots(5.2, 1.5, 14.0, 0, -0.42, -0.907, spots, 3.4);
+  assert.ok(sofaHit, 'Ray aimed at Living Area sofa should hit a sofa seat spot');
+  assert.equal(sofaHit.spot.kind, 'seat');
+  assert.match(sofaHit.spot.label, /Yellow Sofa/);
+
+  // Raycast aimed away from furniture (straight up at ceiling) should miss
+  const ceilingMiss = raycastInteractSpots(5.2, 1.66, 14.0, 0, 1, 0, spots, 3.4);
+  assert.equal(ceilingMiss, null);
+
+  // Raycast at Girls' Bed E1 from inside Girls' Bedroom aisle
+  const bedHit = raycastInteractSpots(-5.1, 1.4, 3.6, 0.92, -0.39, 0, spots, 3.4);
+  assert.ok(bedHit, "Ray aimed at Girls' Bed should hit bed spot");
+  assert.equal(bedHit.spot.kind, 'bed');
+
+  // Raycast at Laundry Front-Load Washing Machine
+  const washerHit = raycastInteractSpots(10.85, 1.3, 6.2, 0, -0.45, -0.893, spots, 3.4);
+  assert.ok(washerHit && washerHit.spot.applianceAction === 'washer', 'Ray aimed at Washer should hit washer');
+});
+
 
 

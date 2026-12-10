@@ -755,18 +755,70 @@ export function createProceduralTextureBank(
   const shadeSailColor = finalizeTexture(sailC, 2, 4, true, aniso);
   all.push(shadeSailColor);
 
-  // 18. Authentic Attached 2025 Pinoy Big Brother Eye Logo PNG
-  const texLoader = new THREE.TextureLoader();
-  const pbbEyeTexture = texLoader.load(PBB_EYE_LOGO_PATH, (loadedTex) => {
-    const img = loadedTex.image as HTMLImageElement | undefined;
-    if (img) {
-      cachedPbbEyeImg = img;
+  // 18. Authentic Attached 2025 Pinoy Big Brother Eye Logo PNG (with offline-proof procedural fallback)
+  const [eyeCanvas, eyeCtx] = makeCanvas(512, 328);
+  const drawFallbackEye = () => {
+    eyeCtx.clearRect(0, 0, 512, 328);
+    const cx = 256;
+    const cy = 164;
+    // Outer blue & red almond arcs
+    eyeCtx.beginPath();
+    eyeCtx.moveTo(24, cy);
+    eyeCtx.quadraticCurveTo(cx, 12, 488, cy);
+    eyeCtx.quadraticCurveTo(cx, 316, 24, cy);
+    eyeCtx.closePath();
+    const eyeGrad = eyeCtx.createLinearGradient(24, cy, 488, cy);
+    eyeGrad.addColorStop(0, '#1d4ed8');
+    eyeGrad.addColorStop(0.5, '#facc15');
+    eyeGrad.addColorStop(1, '#dc2626');
+    eyeCtx.fillStyle = eyeGrad;
+    eyeCtx.fill();
+    // Golden iris & white sunburst pupil
+    eyeCtx.beginPath();
+    eyeCtx.arc(cx, cy, 74, 0, Math.PI * 2);
+    eyeCtx.fillStyle = '#facc15';
+    eyeCtx.fill();
+    eyeCtx.lineWidth = 8;
+    eyeCtx.strokeStyle = '#ffffff';
+    eyeCtx.stroke();
+    eyeCtx.beginPath();
+    eyeCtx.arc(cx, cy, 32, 0, Math.PI * 2);
+    eyeCtx.fillStyle = '#ffffff';
+    eyeCtx.fill();
+  };
+  drawFallbackEye();
+  const pbbEyeTexture = new THREE.CanvasTexture(eyeCanvas);
+  pbbEyeTexture.colorSpace = THREE.SRGBColorSpace;
+  pbbEyeTexture.anisotropy = aniso;
+  pbbEyeTexture.needsUpdate = true;
+
+  const eyeImg = new Image();
+  eyeImg.onload = () => {
+    if (eyeImg.naturalWidth > 0) {
+      cachedPbbEyeImg = eyeImg;
+      eyeCtx.clearRect(0, 0, eyeCanvas.width, eyeCanvas.height);
+      const scale = Math.min(
+        eyeCanvas.width / eyeImg.naturalWidth,
+        eyeCanvas.height / eyeImg.naturalHeight,
+      );
+      const dw = eyeImg.naturalWidth * scale;
+      const dh = eyeImg.naturalHeight * scale;
+      eyeCtx.drawImage(
+        eyeImg,
+        (eyeCanvas.width - dw) * 0.5,
+        (eyeCanvas.height - dh) * 0.5,
+        dw,
+        dh,
+      );
+      pbbEyeTexture.needsUpdate = true;
       paintHouseTvCanvas(tvCanvas, 'house_eye');
       tvTexture.needsUpdate = true;
     }
-  });
-  pbbEyeTexture.colorSpace = THREE.SRGBColorSpace;
-  pbbEyeTexture.anisotropy = aniso;
+  };
+  eyeImg.onerror = () => {
+    // Retain procedural vector fallback silently if offline before first cache
+  };
+  eyeImg.src = PBB_EYE_LOGO_PATH;
   all.push(pbbEyeTexture);
 
   // 19. Dynamic 85" Living Area TV Screen Texture

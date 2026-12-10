@@ -414,3 +414,74 @@ export function stepPhysicsProps(
 
   return { maxImpactSpeed };
 }
+
+/**
+ * Pure, allocation-free slab ray-vs-AABB intersection against registered furniture,
+ * bed, chair, and appliance InteractSpots. Allows 100+ objects to be interactable
+ * with zero extra GPU draw calls or unmerged meshes.
+ */
+export function raycastInteractSpots(
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  spots: ReadonlyArray<import('./types').InteractSpot>,
+  maxDist = 3.4,
+): { spot: import('./types').InteractSpot; distance: number } | null {
+  let bestSpot: import('./types').InteractSpot | null = null;
+  let bestDist = maxDist;
+
+  const invDx = Math.abs(dx) > 1e-8 ? 1 / dx : Number.POSITIVE_INFINITY;
+  const invDy = Math.abs(dy) > 1e-8 ? 1 / dy : Number.POSITIVE_INFINITY;
+  const invDz = Math.abs(dz) > 1e-8 ? 1 / dz : Number.POSITIVE_INFINITY;
+
+  for (let i = 0; i < spots.length; i++) {
+    const s = spots[i];
+    // Fast coarse reject
+    const cx = (s.minX + s.maxX) * 0.5;
+    const cz = (s.minZ + s.maxZ) * 0.5;
+    const rx = (s.maxX - s.minX) * 0.5 + bestDist;
+    const rz = (s.maxZ - s.minZ) * 0.5 + bestDist;
+    if (Math.abs(ox - cx) > rx || Math.abs(oz - cz) > rz) continue;
+
+    let tmin = 0;
+    let tmax = bestDist;
+
+    if (Number.isFinite(invDx)) {
+      const tx1 = (s.minX - ox) * invDx;
+      const tx2 = (s.maxX - ox) * invDx;
+      tmin = Math.max(tmin, Math.min(tx1, tx2));
+      tmax = Math.min(tmax, Math.max(tx1, tx2));
+    } else if (ox < s.minX || ox > s.maxX) {
+      continue;
+    }
+
+    if (Number.isFinite(invDy)) {
+      const ty1 = (s.minY - oy) * invDy;
+      const ty2 = (s.maxY - oy) * invDy;
+      tmin = Math.max(tmin, Math.min(ty1, ty2));
+      tmax = Math.min(tmax, Math.max(ty1, ty2));
+    } else if (oy < s.minY || oy > s.maxY) {
+      continue;
+    }
+
+    if (Number.isFinite(invDz)) {
+      const tz1 = (s.minZ - oz) * invDz;
+      const tz2 = (s.maxZ - oz) * invDz;
+      tmin = Math.max(tmin, Math.min(tz1, tz2));
+      tmax = Math.min(tmax, Math.max(tz1, tz2));
+    } else if (oz < s.minZ || oz > s.maxZ) {
+      continue;
+    }
+
+    if (tmax >= tmin && tmax >= 0 && tmin < bestDist) {
+      bestDist = tmin;
+      bestSpot = s;
+    }
+  }
+
+  return bestSpot ? { spot: bestSpot, distance: bestDist } : null;
+}
+

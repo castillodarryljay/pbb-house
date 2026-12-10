@@ -38,6 +38,74 @@ const INITIAL_CCTV: CctvUiState = {
   zoom: 1.0,
 };
 
+const TV_CHANNELS: Array<HouseSystemsState['tvChannel']> = [
+  'house_eye',
+  'blueprint',
+  'schedule',
+  'off',
+];
+
+const STORAGE_KEY_SYSTEMS = 'pbb_house_systems_v1';
+
+function loadSavedHouseSystems(): HouseSystemsState {
+  const defaults = createInitialHouseSystems();
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY_SYSTEMS);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<HouseSystemsState>;
+    if (!parsed || typeof parsed !== 'object') return defaults;
+    const mergedLights = { ...defaults.lights };
+    if (parsed.lights && typeof parsed.lights === 'object') {
+      for (const room of ROOMS) {
+        const savedRoom = parsed.lights[room.id];
+        if (
+          savedRoom &&
+          typeof savedRoom.on === 'boolean' &&
+          typeof savedRoom.brightness === 'number' &&
+          typeof savedRoom.color === 'string'
+        ) {
+          mergedLights[room.id] = {
+            on: savedRoom.on,
+            brightness: Math.max(0, Math.min(100, savedRoom.brightness)),
+            color: savedRoom.color,
+          };
+        }
+      }
+    }
+    return {
+      ...defaults,
+      masterPower: typeof parsed.masterPower === 'boolean' ? parsed.masterPower : defaults.masterPower,
+      activePreset: parsed.activePreset ?? defaults.activePreset,
+      daylightIntensity:
+        typeof parsed.daylightIntensity === 'number'
+          ? Math.max(0, Math.min(100, parsed.daylightIntensity))
+          : defaults.daylightIntensity,
+      lights: mergedLights,
+      doorLocks:
+        parsed.doorLocks && typeof parsed.doorLocks === 'object'
+          ? { ...defaults.doorLocks, ...parsed.doorLocks }
+          : defaults.doorLocks,
+      saunaSteam: typeof parsed.saunaSteam === 'boolean' ? parsed.saunaSteam : defaults.saunaSteam,
+      tvChannel:
+        parsed.tvChannel && TV_CHANNELS.includes(parsed.tvChannel)
+          ? parsed.tvChannel
+          : defaults.tvChannel,
+      treadmillOn: typeof parsed.treadmillOn === 'boolean' ? parsed.treadmillOn : defaults.treadmillOn,
+      faucetRunning:
+        typeof parsed.faucetRunning === 'boolean' ? parsed.faucetRunning : defaults.faucetRunning,
+      confessionSpotlight:
+        typeof parsed.confessionSpotlight === 'boolean'
+          ? parsed.confessionSpotlight
+          : defaults.confessionSpotlight,
+      alarmMode: typeof parsed.alarmMode === 'boolean' ? parsed.alarmMode : defaults.alarmMode,
+      ambientAudio:
+        typeof parsed.ambientAudio === 'boolean' ? parsed.ambientAudio : defaults.ambientAudio,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
 const INITIAL_TELEMETRY: PlayerTelemetry = {
   x: ROOM_MAP.living.spawnPoint.x,
   y: 0,
@@ -49,17 +117,12 @@ const INITIAL_TELEMETRY: PlayerTelemetry = {
   inElevatorCab: false,
   elevatorMoving: false,
   crouching: false,
+  posture: 'standing',
+  postureLabel: null,
   holdingPropLabel: null,
   pointerLocked: false,
   interactPrompt: null,
 };
-
-const TV_CHANNELS: Array<HouseSystemsState['tvChannel']> = [
-  'house_eye',
-  'blueprint',
-  'schedule',
-  'off',
-];
 
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -70,7 +133,7 @@ export default function App() {
     return params.get('autostart') === '1' ? 'playing' : 'title';
   });
   const [activePanel, setActivePanel] = useState<ActivePanel>('none');
-  const [systems, setSystems] = useState<HouseSystemsState>(createInitialHouseSystems);
+  const [systems, setSystems] = useState<HouseSystemsState>(loadSavedHouseSystems);
   const [cctv, setCctv] = useState<CctvUiState>(INITIAL_CCTV);
   const [telemetry, setTelemetry] = useState<PlayerTelemetry>(INITIAL_TELEMETRY);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -159,7 +222,7 @@ export default function App() {
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return;
-    const engine = new HouseEngine(el, createInitialHouseSystems(), INITIAL_CCTV, {
+    const engine = new HouseEngine(el, loadSavedHouseSystems(), INITIAL_CCTV, {
       onTelemetry: (t) => callbacksRef.current.onTelemetry(t),
       onToggleRoomLight: (id) => callbacksRef.current.onToggleRoomLight(id),
       onOpenPanel: (panel, camId) => callbacksRef.current.onOpenPanel(panel, camId),
@@ -172,7 +235,13 @@ export default function App() {
       engine.setViewMode('playing');
     }
 
+    const onOfflineReady = () => {
+      callbacksRef.current.onToast('PBB House cached — ready to play offline anytime');
+    };
+    window.addEventListener('pbb-offline-ready', onOfflineReady);
+
     return () => {
+      window.removeEventListener('pbb-offline-ready', onOfflineReady);
       engine.dispose();
       engineRef.current = null;
     };
@@ -190,6 +259,11 @@ export default function App() {
 
   useEffect(() => {
     engineRef.current?.updateSystems(systems);
+    try {
+      window.localStorage.setItem(STORAGE_KEY_SYSTEMS, JSON.stringify(systems));
+    } catch {
+      // Ignore storage quota or private-mode errors
+    }
   }, [systems]);
 
   useEffect(() => {
@@ -213,6 +287,8 @@ export default function App() {
       if (e.code === 'Escape') {
         if (activePanel !== 'none') {
           setActivePanel('none');
+        } else if (viewMode === 'playing' && engineRef.current?.isSeatedOrLying()) {
+          engineRef.current.standUp();
         } else if (viewMode === 'playing') {
           setViewMode('paused');
         } else if (viewMode === 'paused') {
@@ -291,6 +367,7 @@ export default function App() {
           }
           onPause={() => setViewMode('paused')}
           onInteractClick={() => engineRef.current?.triggerInteract()}
+          onStandUp={() => engineRef.current?.standUp()}
           onVirtualMove={handleVirtualMove}
           onJump={handleJump}
         />

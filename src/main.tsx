@@ -7,7 +7,10 @@ if ('serviceWorker' in navigator) {
   registerSW({
     immediate: true,
     onOfflineReady() {
-      // Offline cache warmed cleanly
+      window.dispatchEvent(new CustomEvent('pbb-offline-ready'));
+    },
+    onRegisterError() {
+      // Silently ignore SW registration errors in unsupported environments
     },
   });
 }

@@ -27,6 +27,7 @@ interface HudOverlayProps {
   onToggleAudio: () => void;
   onPause: () => void;
   onInteractClick: () => void;
+  onStandUp: () => void;
   onVirtualMove: (forward: number, right: number) => void;
   onJump: () => void;
 }
@@ -58,6 +59,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(({
   onToggleAudio,
   onPause,
   onInteractClick,
+  onStandUp,
   onVirtualMove,
   onJump,
 }) => {
@@ -441,12 +443,16 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(({
                 e.preventDefault();
                 onJump();
               }}
-              aria-label="Jump"
+              aria-label={telemetry.posture !== 'standing' ? 'Stand up' : 'Jump'}
               className={`${
                 vp.isShortLandscape ? 'px-3 h-9' : 'px-3.5 h-11'
-              } rounded-md bg-[#0c121d]/88 border border-[#334155] active:bg-[#1e3a5f] active:border-[#38bdf8] text-[#f8fafc] text-xs font-semibold`}
+              } rounded-md border text-xs font-semibold ${
+                telemetry.posture !== 'standing'
+                  ? 'bg-[#facc15] border-[#fde047] text-[#08101c]'
+                  : 'bg-[#0c121d]/88 border-[#334155] active:bg-[#1e3a5f] active:border-[#38bdf8] text-[#f8fafc]'
+              }`}
             >
-              Jump
+              {telemetry.posture !== 'standing' ? 'Stand' : 'Jump'}
             </button>
           </div>
         </>
@@ -459,6 +465,23 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(({
           bottom: 'max(0.5rem, env(safe-area-inset-bottom))',
         }}
       >
+        {telemetry.posture !== 'standing' && (
+          <button
+            type="button"
+            data-testid="hud-stand-up-btn"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onStandUp();
+            }}
+            className="mb-2 px-4 py-2 rounded-md bg-[#facc15] hover:bg-[#fde047] text-[#08101c] font-display font-semibold text-xs sm:text-sm flex items-center gap-2 shadow-lg cursor-pointer whitespace-nowrap"
+          >
+            <span>
+              {telemetry.posture === 'lying' ? 'Get Up from Bed' : 'Stand Up'}
+              {telemetry.postureLabel ? ` · ${telemetry.postureLabel}` : ''} [Space]
+            </span>
+          </button>
+        )}
+
         {telemetry.inElevatorCab && !telemetry.elevatorMoving && (
           <button
             type="button"

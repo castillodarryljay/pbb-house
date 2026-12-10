@@ -18,6 +18,8 @@ import {
 import {
   createInitialPhysicsProps,
   createPlayerBody,
+  raycastInteractSpots,
+  resolveCircleVsAabbs,
   stepPhysicsProps,
   stepPlayerPhysics,
   type PlayerBody,
@@ -35,7 +37,9 @@ import type {
   ElevatorFloor,
   HouseSystemsState,
   InteractPrompt,
+  InteractSpot,
   PhysicsPropState,
+  PlayerPosture,
   PlayerTelemetry,
   RoomId,
 } from './types';
@@ -121,6 +125,20 @@ export class HouseEngine {
     phaseStartMs: number;
     swapped: boolean;
   } | null = null;
+
+  // Interactive posture (sit on chairs/sofas/stools/benches, lie on beds/loungers) & live appliances
+  private posture: PlayerPosture = 'standing';
+  private postureLabel: string | null = null;
+  private activeSeatSpotId: string | null = null;
+  private seatPose: { x: number; eyeY: number; z: number } | null = null;
+  private savedStandPos: { x: number; z: number } | null = null;
+  private washerOn = false;
+  private cooktopOn = false;
+  private bath1ShowerOn = false;
+  private bath2ShowerOn = false;
+  private bath1SinkOn = false;
+  private bath2SinkOn = false;
+  private dumbbellReps = 0;
 
   private keysHeld = new Set<string>();
   private virtualForward = 0;
@@ -294,6 +312,9 @@ export class HouseEngine {
   public setViewMode(mode: AppViewMode) {
     const prev = this.viewMode;
     this.viewMode = mode;
+    if (mode === 'title' && this.posture !== 'standing') {
+      this.standUp(true);
+    }
     if (mode !== 'playing') {
       this.keysHeld.clear();
       this.virtualForward = 0;
@@ -332,7 +353,188 @@ export class HouseEngine {
 
   public triggerJump() {
     if (this.viewMode !== 'playing' || this.activePanel !== 'none') return;
+    if (this.posture !== 'standing') {
+      this.standUp();
+      return;
+    }
     this.jumpQueued = true;
+  }
+
+  public isSeatedOrLying(): boolean {
+    return this.posture !== 'standing';
+  }
+
+  public standUp(silent = false) {
+    if (this.posture === 'standing') return;
+    const restore = this.savedStandPos;
+    this.posture = 'standing';
+    this.postureLabel = null;
+    this.activeSeatSpotId = null;
+    this.seatPose = null;
+    this.savedStandPos = null;
+
+    if (restore) {
+      const resolved = resolveCircleVsAabbs(
+        restore.x,
+        restore.z,
+        this.player.radius,
+        this.getCachedActiveColliders(),
+        0,
+      );
+      this.player.x = resolved.x;
+      this.player.z = resolved.z;
+    }
+    this.player.y = 0;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.vz = 0;
+    this.player.grounded = true;
+    this.pitch = THREE.MathUtils.clamp(this.pitch, -0.5, 0.35);
+
+    if (!silent) {
+      this.audio.playSeatTransition(false);
+    }
+    this.syncPlayerCamera();
+    this.updateRaycastPrompt(true);
+    this.emitTelemetry(true);
+  }
+
+  private enterPosture(spot: InteractSpot) {
+    if (!spot.pose) return;
+    if (this.posture === 'standing') {
+      this.savedStandPos = { x: this.player.x, z: this.player.z };
+    }
+    this.posture = spot.kind === 'bed' ? 'lying' : 'sitting';
+    this.postureLabel = spot.label;
+    this.activeSeatSpotId = spot.id;
+    this.seatPose = { x: spot.pose.x, eyeY: spot.pose.eyeY, z: spot.pose.z };
+    this.yaw = spot.pose.yaw;
+    this.pitch = spot.pose.pitch ?? -0.02;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.vz = 0;
+    this.player.y = 0;
+    this.player.grounded = true;
+    this.audio.playSeatTransition(true);
+    this.callbacks.onToast(
+      spot.kind === 'bed'
+        ? `Lying on ${spot.label} — press Space or move to get up`
+        : `Seated on ${spot.label} — press Space or move to stand up`,
+    );
+    this.syncPlayerCamera();
+    this.updateRaycastPrompt(true);
+    this.emitTelemetry(true);
+  }
+
+  private handleApplianceAction(spot: InteractSpot) {
+    const action = spot.applianceAction;
+    if (!action) return;
+    switch (action) {
+      case 'washer':
+        this.washerOn = !this.washerOn;
+        this.audio.playApplianceChime(this.washerOn);
+        this.callbacks.onToast(
+          this.washerOn
+            ? 'Washing machine spin cycle started'
+            : 'Washing machine stopped',
+        );
+        break;
+      case 'cooktop':
+        this.cooktopOn = !this.cooktopOn;
+        this.built.cooktopGlow.visible = this.cooktopOn;
+        this.audio.playApplianceChime(this.cooktopOn);
+        this.callbacks.onToast(
+          this.cooktopOn
+            ? 'Induction cooktop burners heated on'
+            : 'Induction cooktop turned off',
+        );
+        break;
+      case 'fridge':
+        this.audio.playApplianceChime(true);
+        this.callbacks.onToast('Beverage fridge chilled at 3°C — stocked with cold drinks');
+        break;
+      case 'pantry':
+        this.audio.playSwitchClick(true);
+        this.callbacks.onToast('Weekly housemates pantry & snacks fully stocked');
+        break;
+      case 'toilet_bath1':
+        this.audio.playToiletFlush();
+        this.callbacks.onToast('Bath 1 toilet flushed');
+        break;
+      case 'toilet_bath2':
+        this.audio.playToiletFlush();
+        this.callbacks.onToast('Bath 2 toilet flushed');
+        break;
+      case 'shower_bath1':
+        this.bath1ShowerOn = !this.bath1ShowerOn;
+        this.built.bath1ShowerStream.visible = this.bath1ShowerOn;
+        this.audio.playWaterToggle(this.bath1ShowerOn);
+        this.callbacks.onToast(
+          this.bath1ShowerOn ? 'Bath 1 rain shower running' : 'Bath 1 rain shower turned off',
+        );
+        break;
+      case 'shower_bath2':
+        this.bath2ShowerOn = !this.bath2ShowerOn;
+        this.built.bath2ShowerStream.visible = this.bath2ShowerOn;
+        this.audio.playWaterToggle(this.bath2ShowerOn);
+        this.callbacks.onToast(
+          this.bath2ShowerOn ? 'Bath 2 rain shower running' : 'Bath 2 rain shower turned off',
+        );
+        break;
+      case 'sink_bath1':
+        this.bath1SinkOn = !this.bath1SinkOn;
+        this.built.bath1SinkStream.visible = this.bath1SinkOn;
+        this.audio.playWaterToggle(this.bath1SinkOn);
+        this.callbacks.onToast(
+          this.bath1SinkOn ? 'Bath 1 vanity faucet running' : 'Bath 1 vanity faucet closed',
+        );
+        break;
+      case 'sink_bath2':
+        this.bath2SinkOn = !this.bath2SinkOn;
+        this.built.bath2SinkStream.visible = this.bath2SinkOn;
+        this.audio.playWaterToggle(this.bath2SinkOn);
+        this.callbacks.onToast(
+          this.bath2SinkOn ? 'Bath 2 vanity faucet running' : 'Bath 2 vanity faucet closed',
+        );
+        break;
+      case 'sink_corridor':
+        this.audio.playWaterToggle(true);
+        this.callbacks.onToast('Bath hall wash basin tap rinsed');
+        break;
+      case 'dumbbells':
+        this.dumbbellReps += 1;
+        this.audio.playImpact(3.4);
+        this.callbacks.onToast(`Gym dumbbells lifted — Set #${this.dumbbellReps} complete!`);
+        break;
+      case 'storage_supplies':
+        this.audio.playSwitchClick(true);
+        this.callbacks.onToast('Storage supplies checked — weekly task crates & linens ready');
+        break;
+      case 'storage_shutter':
+        this.audio.playDoorSound(false, true);
+        this.callbacks.onToast('Delivery shutter sealed — opened by Kuya during weekly tasks');
+        break;
+      case 'mirror':
+        this.audio.playSwitchClick(true);
+        this.callbacks.onToast('One-way studio mirror — broadcast cameras positioned behind glass');
+        break;
+      case 'coffee_table':
+        this.audio.playSwitchClick(true);
+        this.callbacks.onToast('Living Area center table — housemates gathering spot');
+        break;
+      case 'vanity':
+        this.audio.playSwitchClick(true);
+        this.callbacks.onToast("Girls' Hollywood vanity bulbs glowing warm");
+        break;
+      case 'wardrobe':
+        this.audio.playSwitchClick(true);
+        this.callbacks.onToast("Boys' wardrobe & backlit green mirror checked");
+        break;
+      case 'pbb_stage':
+        this.audio.playApplianceChime(true);
+        this.callbacks.onToast('Activity Area Task Stage — ready for weekly challenge');
+        break;
+    }
   }
 
   public updateSystems(systems: HouseSystemsState) {
@@ -382,6 +584,10 @@ export class HouseEngine {
       return;
     }
 
+    if (this.posture !== 'standing') {
+      this.standUp(true);
+    }
+
     const currentFloor: ElevatorFloor = this.player.x > 22 ? '2F' : '1F';
     if (currentFloor === targetFloor) {
       this.elevatorOpen = true;
@@ -424,6 +630,9 @@ export class HouseEngine {
   public teleportToRoom(roomId: RoomId) {
     const room = ROOM_MAP[roomId];
     if (!room) return;
+    if (this.posture !== 'standing') {
+      this.standUp(true);
+    }
     this.player.x = room.spawnPoint.x;
     this.player.y = 0;
     this.player.z = room.spawnPoint.z;
@@ -462,6 +671,10 @@ export class HouseEngine {
 
     const prompt = this.currentPrompt;
     if (!prompt) {
+      if (this.posture !== 'standing') {
+        this.standUp();
+        return;
+      }
       // Allow pressing E / Use anywhere inside the 1F or 2F elevator cab to open the Floor Selector
       if (isInsideElevatorCab(this.player.x, this.player.z) && !this.elevatorRide) {
         this.audio.playSwitchClick(true);
@@ -470,7 +683,13 @@ export class HouseEngine {
       return;
     }
 
-    if (prompt.kind === 'door') {
+    if (prompt.kind === 'seat' || prompt.kind === 'bed') {
+      const spot = this.built.interactSpots.find((s) => s.id === prompt.targetId);
+      if (spot) this.enterPosture(spot);
+    } else if (prompt.kind === 'appliance') {
+      const spot = this.built.interactSpots.find((s) => s.id === prompt.targetId);
+      if (spot) this.handleApplianceAction(spot);
+    } else if (prompt.kind === 'door') {
       const door = this.built.doors.get(prompt.targetId);
       if (!door) return;
       const locked = this.systems.doorLocks[door.def.lockGroup];
@@ -677,13 +896,43 @@ export class HouseEngine {
     this.raycaster.setFromCamera(_centerNdc, this.playerCamera);
     this.raycaster.far = 3.4;
     const hits = this.raycaster.intersectObjects(this.built.interactables, false);
+
+    let bestPrompt: InteractPrompt | null = null;
+    let bestDist = 3.4;
+
     if (hits.length > 0) {
       const hitObj = hits[0].object;
       const prompt = hitObj.userData.interactable as InteractPrompt | undefined;
-      this.currentPrompt = prompt ?? null;
-    } else {
-      this.currentPrompt = null;
+      if (prompt) {
+        bestPrompt = prompt;
+        bestDist = hits[0].distance;
+      }
     }
+
+    // Zero-overhead spatial raycast against all chairs, sofas, beds, stools, toilets, showers & appliances
+    this.playerCamera.getWorldDirection(_scratchDir);
+    const camPos = this.playerCamera.position;
+    const spotHit = raycastInteractSpots(
+      camPos.x,
+      camPos.y,
+      camPos.z,
+      _scratchDir.x,
+      _scratchDir.y,
+      _scratchDir.z,
+      this.built.interactSpots,
+      bestDist,
+    );
+    if (spotHit && spotHit.spot.id !== this.activeSeatSpotId) {
+      bestPrompt = {
+        id: `spot_${spotHit.spot.id}`,
+        label: spotHit.spot.label,
+        actionHint: spotHit.spot.actionHint,
+        kind: spotHit.spot.kind,
+        targetId: spotHit.spot.id,
+      };
+    }
+
+    this.currentPrompt = bestPrompt;
   }
 
   private emitTelemetry(force = false) {
@@ -698,7 +947,7 @@ export class HouseEngine {
     const promptId = this.currentPrompt?.id ?? '';
 
     // Quantized signature prevents idle React re-renders when player stands still
-    const sig = `${Math.round(this.player.x * 20)}|${Math.round(this.player.z * 20)}|${Math.round(this.yaw * 25)}|${room.id}|${inCab ? 1 : 0}|${moving ? 1 : 0}|${this.player.crouching ? 1 : 0}|${heldProp ?? ''}|${this.pointerLocked ? 1 : 0}|${promptId}`;
+    const sig = `${Math.round(this.player.x * 20)}|${Math.round(this.player.z * 20)}|${Math.round(this.yaw * 25)}|${room.id}|${inCab ? 1 : 0}|${moving ? 1 : 0}|${this.player.crouching ? 1 : 0}|${this.posture}|${heldProp ?? ''}|${this.pointerLocked ? 1 : 0}|${promptId}`;
     if (!force && sig === this.lastTelemetrySig) return;
     this.lastTelemetrySig = sig;
     this.lastTelemetryTime = now;
@@ -714,6 +963,8 @@ export class HouseEngine {
       inElevatorCab: inCab,
       elevatorMoving: moving,
       crouching: this.player.crouching,
+      posture: this.posture,
+      postureLabel: this.postureLabel,
       holdingPropLabel: heldProp,
       pointerLocked: this.pointerLocked,
       interactPrompt: this.currentPrompt,
@@ -802,7 +1053,7 @@ export class HouseEngine {
       });
     }
 
-    // 4. Gym Treadmill Belt subtle motion
+    // 4. Gym Treadmill Belt subtle motion + Laundry Washer Spin + Shower Water Shimmer
     if (this.systems.treadmillOn) {
       const pulse = 0.07 + Math.sin(this.elapsed * 18) * 0.02;
       (this.built.treadmillBelt.material as THREE.MeshStandardMaterial).color.setRGB(
@@ -810,6 +1061,15 @@ export class HouseEngine {
         pulse + 0.01,
         pulse + 0.02,
       );
+    }
+    if (this.washerOn) {
+      this.built.washerDrum.rotation.z -= dt * 7.5;
+    }
+    if (this.bath1ShowerOn) {
+      this.built.bath1ShowerStream.rotation.y += dt * 4.5;
+    }
+    if (this.bath2ShowerOn) {
+      this.built.bath2ShowerStream.rotation.y += dt * 4.5;
     }
 
     // 5. Lockdown Alarm Beacons
@@ -1064,31 +1324,47 @@ export class HouseEngine {
 
       const activeColliders = this.getCachedActiveColliders();
 
-      const stepRes = stepPlayerPhysics(
-        this.player,
-        {
-          forward,
-          right,
-          sprint,
-          crouch,
-          jumpPressed: this.jumpQueued,
-          yaw: this.yaw,
-        },
-        activeColliders,
-        dt,
-      );
-      this.jumpQueued = false;
+      if (this.posture !== 'standing' && this.seatPose) {
+        if (Math.abs(forward) > 0.1 || Math.abs(right) > 0.1 || this.jumpQueued) {
+          this.jumpQueued = false;
+          this.standUp();
+        } else {
+          this.player.x = THREE.MathUtils.damp(this.player.x, this.seatPose.x, 11, dt);
+          this.player.z = THREE.MathUtils.damp(this.player.z, this.seatPose.z, 11, dt);
+          this.player.eyeHeight = THREE.MathUtils.damp(
+            this.player.eyeHeight,
+            this.seatPose.eyeY,
+            11,
+            dt,
+          );
+        }
+      } else {
+        const stepRes = stepPlayerPhysics(
+          this.player,
+          {
+            forward,
+            right,
+            sprint,
+            crouch,
+            jumpPressed: this.jumpQueued,
+            yaw: this.yaw,
+          },
+          activeColliders,
+          dt,
+        );
+        this.jumpQueued = false;
 
-      // Material-matched footstep audio synced to actual distance walked
-      const strideLength = sprint ? 1.55 : 1.95;
-      if (this.player.walkDistance - this.lastStepDistance >= strideLength) {
-        this.lastStepDistance = this.player.walkDistance;
-        const room = getRoomAtPosition(this.player.x, this.player.z);
-        this.audio.playFootstep(room.floorMaterial, sprint);
-      }
-      if (stepRes.landed) {
-        const room = getRoomAtPosition(this.player.x, this.player.z);
-        this.audio.playFootstep(room.floorMaterial, true);
+        // Material-matched footstep audio synced to actual distance walked
+        const strideLength = sprint ? 1.55 : 1.95;
+        if (this.player.walkDistance - this.lastStepDistance >= strideLength) {
+          this.lastStepDistance = this.player.walkDistance;
+          const room = getRoomAtPosition(this.player.x, this.player.z);
+          this.audio.playFootstep(room.floorMaterial, sprint);
+        }
+        if (stepRes.landed) {
+          const room = getRoomAtPosition(this.player.x, this.player.z);
+          this.audio.playFootstep(room.floorMaterial, true);
+        }
       }
 
       const propRes = stepPhysicsProps(this.physicsProps, this.player, activeColliders, dt);
@@ -1142,7 +1418,11 @@ export class HouseEngine {
     }
 
     if (e.code === 'Space' && !e.repeat) {
-      this.jumpQueued = true;
+      if (this.posture !== 'standing') {
+        this.standUp();
+      } else {
+        this.jumpQueued = true;
+      }
     }
     if (e.code === 'KeyE' && !e.repeat) {
       this.triggerInteract();
