@@ -278,34 +278,38 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(({
         </button>
       </div>
 
-      {/* Center Reticle & Contextual Interact Prompt */}
-      <div className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none flex flex-col items-center">
-        <div
-          className={`w-2 h-2 rounded-full border transition-transform duration-150 ${
-            telemetry.interactPrompt
-              ? 'bg-[#38bdf8] border-white scale-125'
-              : 'bg-white/80 border-[#0b0e13]'
-          }`}
-        />
+      {/* Center Reticle — strictly locked to exact viewport center (50%, 50%) */}
+      <div
+        data-testid="center-reticle"
+        className={`fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none w-2 h-2 rounded-full border transition-transform duration-150 ${
+          telemetry.interactPrompt
+            ? 'bg-[#38bdf8] border-white scale-125'
+            : 'bg-white/80 border-[#0b0e13]'
+        }`}
+      />
 
-        {telemetry.holdingPropLabel ? (
-          <div className="mt-4 px-3 py-1.5 rounded bg-[#0c121d]/92 border border-[#38bdf8]/70 text-xs text-[#f8fafc] font-medium whitespace-nowrap">
-            Holding {telemetry.holdingPropLabel} · [F] Throw · [E] Drop
-          </div>
-        ) : telemetry.interactPrompt ? (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onInteractClick();
-            }}
-            className="mt-4 px-3 py-1.5 rounded bg-[#0c121d]/94 border border-[#38bdf8] text-xs text-[#f8fafc] font-medium whitespace-nowrap pointer-events-auto cursor-pointer"
-          >
-            <span className="font-mono-tech text-[#38bdf8] mr-1.5">[E]</span>
-            {telemetry.interactPrompt.label} · {telemetry.interactPrompt.actionHint}
-          </button>
-        ) : null}
-      </div>
+      {/* Contextual Interact / Holding Prompt — anchored cleanly below center without shifting the dot */}
+      {(telemetry.holdingPropLabel || telemetry.interactPrompt) && (
+        <div className="fixed left-1/2 top-1/2 -translate-x-1/2 translate-y-5 pointer-events-none flex justify-center">
+          {telemetry.holdingPropLabel ? (
+            <div className="px-3 py-1.5 rounded bg-[#0c121d]/92 border border-[#38bdf8]/70 text-xs text-[#f8fafc] font-medium whitespace-nowrap">
+              Holding {telemetry.holdingPropLabel} · [F] Throw · [E] Drop
+            </div>
+          ) : telemetry.interactPrompt ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onInteractClick();
+              }}
+              className="px-3 py-1.5 rounded bg-[#0c121d]/94 border border-[#38bdf8] text-xs text-[#f8fafc] font-medium whitespace-nowrap pointer-events-auto cursor-pointer"
+            >
+              <span className="font-mono-tech text-[#38bdf8] mr-1.5">[E]</span>
+              {telemetry.interactPrompt.label} · {telemetry.interactPrompt.actionHint}
+            </button>
+          ) : null}
+        </div>
+      )}
 
       {/* Subtle Transient Feedback Toast */}
       {toastMessage && (
