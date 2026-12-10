@@ -19,6 +19,7 @@ export default defineConfig(() => {
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
           'assets/aistudio/blueprint-ng-new-house-v0-cizw9a0l2x0i1_29834a7f.jpeg',
+          'assets/aistudio/Pinoy_Big_Brother_eye__2025_.svg_e8903a32.png',
         ],
         manifest: {
           id: '/',

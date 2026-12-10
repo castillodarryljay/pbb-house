@@ -123,10 +123,10 @@ export const ROOMS: RoomDef[] = [
     bounds: { minX: -16.2, maxX: -9.2, minZ: 4.0, maxZ: 22.0 },
     ceilingHeight: WALL_HEIGHT,
     floorMaterial: 'deck',
-    wallColor: 0xe6dfd3,
-    accentColor: 0x4a7a58,
-    defaultLightColor: '#ffe7c2',
-    defaultBrightness: 0.88,
+    wallColor: 0xebe3a6,
+    accentColor: 0x3b8c34,
+    defaultLightColor: '#fff4da',
+    defaultBrightness: 0.94,
     spawnPoint: { x: -12.6, z: 15.2, yaw: 0.1 },
     blueprintPin: { u: 0.14, v: 0.84 },
     outdoor: true,
@@ -138,10 +138,10 @@ export const ROOMS: RoomDef[] = [
     bounds: { minX: -16.0, maxX: -12.8, minZ: 4.2, maxZ: 7.0 },
     ceilingHeight: 2.75,
     floorMaterial: 'sauna_cedar',
-    wallColor: 0xb97c46,
+    wallColor: 0x20252d,
     accentColor: 0xe66e2c,
     defaultLightColor: '#ffc88a',
-    defaultBrightness: 0.78,
+    defaultBrightness: 0.82,
     spawnPoint: { x: -14.2, z: 5.8, yaw: 0.2 },
     blueprintPin: { u: 0.1, v: 0.68 },
   },
@@ -152,10 +152,10 @@ export const ROOMS: RoomDef[] = [
     bounds: { minX: -9.2, maxX: -1.8, minZ: 1.0, maxZ: 9.6 },
     ceilingHeight: WALL_HEIGHT,
     floorMaterial: 'oak',
-    wallColor: 0xf7eee9,
-    accentColor: 0xd47d8c,
-    defaultLightColor: '#fff0e6',
-    defaultBrightness: 0.88,
+    wallColor: 0xede0c2,
+    accentColor: 0xb80d62,
+    defaultLightColor: '#fff1d9',
+    defaultBrightness: 0.92,
     spawnPoint: { x: -5.5, z: 4.8, yaw: Math.PI },
     blueprintPin: { u: 0.33, v: 0.65 },
   },
@@ -166,9 +166,9 @@ export const ROOMS: RoomDef[] = [
     bounds: { minX: -9.2, maxX: -1.8, minZ: -8.8, maxZ: 1.0 },
     ceilingHeight: WALL_HEIGHT,
     floorMaterial: 'oak',
-    wallColor: 0xeef2f6,
-    accentColor: 0x3b6796,
-    defaultLightColor: '#eef5ff',
+    wallColor: 0x13426e,
+    accentColor: 0x0d6f7a,
+    defaultLightColor: '#dff2ff',
     defaultBrightness: 0.88,
     spawnPoint: { x: -5.5, z: -3.2, yaw: 0.0 },
     blueprintPin: { u: 0.33, v: 0.5 },
@@ -180,10 +180,10 @@ export const ROOMS: RoomDef[] = [
     bounds: { minX: -8.2, maxX: -1.8, minZ: -12.2, maxZ: -8.8 },
     ceilingHeight: WALL_HEIGHT,
     floorMaterial: 'terrazzo',
-    wallColor: 0xe4e7eb,
-    accentColor: 0x8b6c4c,
-    defaultLightColor: '#fff9ed',
-    defaultBrightness: 0.82,
+    wallColor: 0xf0bbb3,
+    accentColor: 0x2c7a3f,
+    defaultLightColor: '#fffaf2',
+    defaultBrightness: 0.92,
     spawnPoint: { x: -4.2, z: -10.5, yaw: 1.3 },
     blueprintPin: { u: 0.36, v: 0.37 },
   },
@@ -208,11 +208,11 @@ export const ROOMS: RoomDef[] = [
     bounds: { minX: 0.6, maxX: 11.4, minZ: -16.0, maxZ: -11.4 },
     ceilingHeight: WALL_HEIGHT,
     floorMaterial: 'oak',
-    wallColor: 0x2b2421,
-    accentColor: 0xe05536,
-    defaultLightColor: '#ffd1a1',
-    defaultBrightness: 0.82,
-    spawnPoint: { x: 2.6, z: -14.2, yaw: -Math.PI / 2 },
+    wallColor: 0x111722,
+    accentColor: 0xeab308,
+    defaultLightColor: '#ffe7c4',
+    defaultBrightness: 0.88,
+    spawnPoint: { x: 2.6, z: -13.7, yaw: -Math.PI / 2 },
     blueprintPin: { u: 0.66, v: 0.25 },
   },
   {
@@ -222,9 +222,9 @@ export const ROOMS: RoomDef[] = [
     bounds: { minX: -4.2, maxX: 13.6, minZ: -25.8, maxZ: -16.0 },
     ceilingHeight: ACTIVITY_HEIGHT,
     floorMaterial: 'arena_court',
-    wallColor: 0xe8edf3,
-    accentColor: 0x2467b8,
-    defaultLightColor: '#f5f9ff',
+    wallColor: 0xa3cc24,
+    accentColor: 0xdf5a18,
+    defaultLightColor: '#f7fbff',
     defaultBrightness: 0.96,
     spawnPoint: { x: 4.5, z: -18.2, yaw: 0.0 },
     blueprintPin: { u: 0.63, v: 0.13 },
@@ -235,11 +235,11 @@ export const ROOMS: RoomDef[] = [
     shortName: 'Corridor',
     bounds: { minX: -1.8, maxX: 0.6, minZ: -16.0, maxZ: 9.6 },
     ceilingHeight: WALL_HEIGHT,
-    floorMaterial: 'terrazzo',
-    wallColor: 0xf2f4f7,
-    accentColor: 0x3b82f6,
-    defaultLightColor: '#f7f9fc',
-    defaultBrightness: 0.9,
+    floorMaterial: 'oak',
+    wallColor: 0x1359a6,
+    accentColor: 0x97ca24,
+    defaultLightColor: '#f7fbff',
+    defaultBrightness: 0.92,
     spawnPoint: { x: -0.6, z: 6.8, yaw: 0.0 },
     blueprintPin: { u: 0.48, v: 0.56 },
   },
@@ -325,12 +325,12 @@ export function createHouseWalls(): WallSegment[] {
 
   // 1. SOUTH EXTERIOR WALLS (Main Living/Dining/Gym + External Den)
   push(wallWithOpenings('ext_south_main', 'x', 19.2, -9.2, 16.4, [], WALL_HEIGHT, 0xf2efe9, true));
-  push(wallWithOpenings('ext_south_den', 'x', 22.0, -16.2, -9.2, [], WALL_HEIGHT, 0xe4ddd0, true));
-  push(wallWithOpenings('ext_den_east_lower', 'z', -9.2, 19.2, 22.0, [], WALL_HEIGHT, 0xe4ddd0, true));
-  push(wallWithOpenings('ext_den_west', 'z', -16.2, 4.0, 22.0, [], WALL_HEIGHT, 0xe4ddd0, true));
-  push(wallWithOpenings('ext_den_north', 'x', 4.0, -16.2, -9.2, [], WALL_HEIGHT, 0xe4ddd0, true));
+  push(wallWithOpenings('ext_south_den', 'x', 22.0, -16.2, -9.2, [], WALL_HEIGHT, 0x4b3b30, true));
+  push(wallWithOpenings('ext_den_east_lower', 'z', -9.2, 19.2, 22.0, [], WALL_HEIGHT, 0x3c342e, true));
+  push(wallWithOpenings('ext_den_west', 'z', -16.2, 4.0, 22.0, [], WALL_HEIGHT, 0xebe3a5, true));
+  push(wallWithOpenings('ext_den_north', 'x', 4.0, -16.2, -9.2, [], WALL_HEIGHT, 0x6b4c35, true));
 
-  // 2. SAUNA CABIN WALLS (inside External Den NW corner)
+  // 2. SAUNA CABIN WALLS (Modern black-framed Infrared Sauna in External Den NW corner!)
   push(
     wallWithOpenings(
       'sauna_south',
@@ -340,10 +340,10 @@ export function createHouseWalls(): WallSegment[] {
       -12.8,
       [{ from: -14.8, to: -13.6, headerHeight: 2.2 }],
       2.75,
-      0xb67a44,
+      0x20252d,
     ),
   );
-  push(wallWithOpenings('sauna_east', 'z', -12.8, 4.2, 7.0, [], 2.75, 0xb67a44));
+  push(wallWithOpenings('sauna_east', 'z', -12.8, 4.2, 7.0, [], 2.75, 0x20252d));
 
   // 3. WEST WALL separating External Den from Dining, Kitchen, Girls' & Boys' Bedrooms
   push(
@@ -358,25 +358,25 @@ export function createHouseWalls(): WallSegment[] {
         { from: 13.9, to: 15.9, headerHeight: 2.45 },
       ],
       WALL_HEIGHT,
-      0xf3f0ea,
+      0xebe5d5,
       false,
     ),
   );
 
-  // 4. STORAGE ROOM PERIMETER
-  push(wallWithOpenings('storage_west', 'z', -8.2, -12.2, -8.8, [], WALL_HEIGHT, 0xe5e8ec, true));
-  push(wallWithOpenings('storage_north', 'x', -12.2, -8.2, -1.8, [], WALL_HEIGHT, 0xe5e8ec, true));
-  push(wallWithOpenings('boys_north_cap', 'x', -8.8, -9.2, -8.2, [], WALL_HEIGHT, 0xeef2f6, true));
+  // 4. STORAGE ROOM PERIMETER (Pastel peach/pink walls matching video 00:12–00:14!)
+  push(wallWithOpenings('storage_west', 'z', -8.2, -12.2, -8.8, [], WALL_HEIGHT, 0xf0bbb3, true));
+  push(wallWithOpenings('storage_north', 'x', -12.2, -8.2, -1.8, [], WALL_HEIGHT, 0xf0bbb3, true));
+  push(wallWithOpenings('boys_north_cap', 'x', -8.8, -9.2, -8.2, [], WALL_HEIGHT, 0x13426e, true));
   // Wall between Storage Room and Boys' Bedroom
-  push(wallWithOpenings('storage_boys_div', 'x', -8.8, -8.2, -1.8, [], WALL_HEIGHT, 0xe8ecf0));
+  push(wallWithOpenings('storage_boys_div', 'x', -8.8, -8.2, -1.8, [], WALL_HEIGHT, 0xf0bbb3));
 
   // 5. WALL BETWEEN BOYS' BEDROOM AND GIRLS' BEDROOM
-  push(wallWithOpenings('boys_girls_div', 'x', 1.0, -9.2, -1.8, [], WALL_HEIGHT, 0xf2ecea));
+  push(wallWithOpenings('boys_girls_div', 'x', 1.0, -9.2, -1.8, [], WALL_HEIGHT, 0xede0c2));
 
   // 6. WALL BETWEEN GIRLS' BEDROOM AND KITCHEN
-  push(wallWithOpenings('girls_kitchen_div', 'x', 9.6, -9.2, -1.8, [], WALL_HEIGHT, 0xf4f2ee));
+  push(wallWithOpenings('girls_kitchen_div', 'x', 9.6, -9.2, -1.8, [], WALL_HEIGHT, 0xede0c2));
 
-  // 7. MAIN CORRIDOR WEST WALL (x = -1.8, z from -16.0 to 9.6)
+  // 7. MAIN CORRIDOR WEST WALL (Cobalt Blue corridor scheme!)
   push(
     wallWithOpenings(
       'corridor_west',
@@ -390,11 +390,11 @@ export function createHouseWalls(): WallSegment[] {
         { from: 1.8, to: 3.0 }, // Girls' Bedroom door
       ],
       WALL_HEIGHT,
-      0xf3f5f8,
+      0x1359a6,
     ),
   );
 
-  // 8. MAIN CORRIDOR EAST WALL (x = 0.6, z from -16.0 to 9.6)
+  // 8. MAIN CORRIDOR EAST WALL (Cobalt Blue corridor scheme!)
   push(
     wallWithOpenings(
       'corridor_east',
@@ -408,7 +408,7 @@ export function createHouseWalls(): WallSegment[] {
         { from: 4.3, to: 5.9, headerHeight: 2.7 }, // Wide open passage into Bath Rooms / Laundry Hall
       ],
       WALL_HEIGHT,
-      0xf3f5f8,
+      0x1359a6,
     ),
   );
 
@@ -463,11 +463,11 @@ export function createHouseWalls(): WallSegment[] {
   push(wallWithOpenings('elev_portal_left', 'x', 9.6, 11.6, 12.6, [], WALL_HEIGHT, 0xe7ebf0));
   push(wallWithOpenings('elev_portal_right', 'x', 9.6, 15.4, 16.4, [], WALL_HEIGHT, 0xe7ebf0));
 
-  // 12. CONFESSION ROOM (x: [0.6, 11.4], z: [-16.0, -11.4])
-  push(wallWithOpenings('confession_south', 'x', -11.4, 0.6, 11.4, [], WALL_HEIGHT, 0x2c2420, true));
-  push(wallWithOpenings('confession_east', 'z', 11.4, -16.0, -11.4, [], WALL_HEIGHT, 0x2c2420, true));
+  // 12. CONFESSION ROOM (Dramatic Crimson Red South Wall & Dark Studio Backdrop!)
+  push(wallWithOpenings('confession_south', 'x', -11.4, 0.6, 11.4, [], WALL_HEIGHT, 0x8e1219, true));
+  push(wallWithOpenings('confession_east', 'z', 11.4, -16.0, -11.4, [], WALL_HEIGHT, 0x181414, true));
 
-  // 13. ACTIVITY AREA (x: [-4.2, 13.6], z: [-25.8, -16.0], double-height 5.4m!)
+  // 13. ACTIVITY AREA (Two-tone Orange lower & Lime-Green upper wall matching video 00:16–00:19!)
   push(
     wallWithOpenings(
       'activity_south',
@@ -480,13 +480,13 @@ export function createHouseWalls(): WallSegment[] {
         { from: 8.8, to: 10.0, headerHeight: 2.35 }, // Confession Room -> Activity Area door
       ],
       ACTIVITY_HEIGHT,
-      0xe6ebf2,
+      0xa3cc24,
       true,
     ),
   );
-  push(wallWithOpenings('activity_north', 'x', -25.8, -4.2, 13.6, [], ACTIVITY_HEIGHT, 0xe6ebf2, true));
-  push(wallWithOpenings('activity_west', 'z', -4.2, -25.8, -16.0, [], ACTIVITY_HEIGHT, 0xe6ebf2, true));
-  push(wallWithOpenings('activity_east', 'z', 13.6, -25.8, -16.0, [], ACTIVITY_HEIGHT, 0xe6ebf2, true));
+  push(wallWithOpenings('activity_north', 'x', -25.8, -4.2, 13.6, [], ACTIVITY_HEIGHT, 0xa3cc24, true));
+  push(wallWithOpenings('activity_west', 'z', -4.2, -25.8, -16.0, [], ACTIVITY_HEIGHT, 0xa3cc24, true));
+  push(wallWithOpenings('activity_east', 'z', 13.6, -25.8, -16.0, [], ACTIVITY_HEIGHT, 0xa3cc24, true));
 
   return walls;
 }
@@ -503,7 +503,7 @@ export const DOORS: DoorDef[] = [
     kind: 'hinged',
     swingDir: 1,
     lockGroup: 'bedrooms',
-    color: 0xd9c7b8,
+    color: 0x1359a6,
   },
   {
     id: 'door_boys',
@@ -516,7 +516,7 @@ export const DOORS: DoorDef[] = [
     kind: 'hinged',
     swingDir: 1,
     lockGroup: 'bedrooms',
-    color: 0xc5d0dc,
+    color: 0x1359a6,
   },
   {
     id: 'door_storage',
@@ -529,7 +529,7 @@ export const DOORS: DoorDef[] = [
     kind: 'hinged',
     swingDir: 1,
     lockGroup: 'storage',
-    color: 0x8a95a3,
+    color: 0x1557a8,
   },
   {
     id: 'door_control',
@@ -555,7 +555,7 @@ export const DOORS: DoorDef[] = [
     kind: 'hinged',
     swingDir: -1,
     lockGroup: 'confession',
-    color: 0x6b3a2e,
+    color: 0x1359a6,
   },
   {
     id: 'door_confession_activity',
@@ -568,7 +568,7 @@ export const DOORS: DoorDef[] = [
     kind: 'hinged',
     swingDir: -1,
     lockGroup: 'activity',
-    color: 0x5d4337,
+    color: 0x9c6638,
   },
   {
     id: 'door_activity',
@@ -580,7 +580,7 @@ export const DOORS: DoorDef[] = [
     angle: 0,
     kind: 'sliding_double',
     lockGroup: 'activity',
-    color: 0x2b5d99,
+    color: 0x1459a8,
   },
   {
     id: 'door_external_den',
@@ -908,8 +908,8 @@ export const FURNITURE_COLLIDERS: AabbCollider[] = [
   { id: 'furn_dining_tbl', minX: -6.8, maxX: -3.4, minZ: 15.2, maxZ: 17.2, minY: 0, maxY: 0.85 },
   // Control Room Curved Console Desk
   { id: 'furn_control_desk', minX: 3.6, maxX: 6.3, minZ: -8.6, maxZ: -5.0, minY: 0, maxY: 0.9 },
-  // Confession Room Sofa
-  { id: 'furn_confession_sofa', minX: 5.5, maxX: 7.2, minZ: -15.0, maxZ: -12.6, minY: 0, maxY: 1.0 },
+  // Confession Room Sofa (in front of East woven wood & PBB Eye backdrop)
+  { id: 'furn_confession_sofa', minX: 8.15, maxX: 9.75, minZ: -15.0, maxZ: -12.4, minY: 0, maxY: 1.0 },
   // Gym Treadmill
   { id: 'furn_treadmill', minX: 12.6, maxX: 15.0, minZ: 17.5, maxZ: 18.7, minY: 0, maxY: 1.3 },
 ];
