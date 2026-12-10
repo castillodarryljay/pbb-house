@@ -5,14 +5,17 @@ import {
   ArrowRight,
   ArrowUp,
   ArrowUpDown,
+  Camera,
   Cctv,
   ChevronDown,
   ChevronUp,
+  Eye,
   Gamepad2,
   Hand,
   Map as MapIcon,
   Pause,
   SlidersHorizontal,
+  UserRound,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -24,6 +27,7 @@ interface HudOverlayProps {
   systems: HouseSystemsState;
   toastMessage: string | null;
   onOpenPanel: (panel: ActivePanel) => void;
+  onToggleCameraMode: () => void;
   onToggleAudio: () => void;
   onPause: () => void;
   onInteractClick: () => void;
@@ -56,6 +60,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(({
   systems,
   toastMessage,
   onOpenPanel,
+  onToggleCameraMode,
   onToggleAudio,
   onPause,
   onInteractClick,
@@ -233,6 +238,42 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(({
           right: 'max(0.625rem, env(safe-area-inset-right))',
         }}
       >
+        <button
+          type="button"
+          tabIndex={-1}
+          data-testid="hud-camera-toggle-btn"
+          onClick={(e) => {
+            e.currentTarget.blur();
+            onToggleCameraMode();
+          }}
+          aria-label={
+            telemetry.cameraMode === 'third_person'
+              ? 'Switch to POV first-person camera'
+              : 'Switch to Chase third-person camera'
+          }
+          title="Switch POV / Chase Cam [T]"
+          className={`h-9 sm:h-10 px-2.5 sm:px-3 rounded-md border flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+            telemetry.cameraMode === 'third_person'
+              ? 'bg-[#17304d]/95 border-[#38bdf8] text-[#e0f2fe]'
+              : 'bg-[#0c121d]/90 border-[#334155]/90 text-[#f8fafc] hover:border-[#38bdf8]'
+          }`}
+        >
+          {telemetry.cameraMode === 'third_person' ? (
+            <>
+              <Camera className="w-3.5 h-3.5 text-[#38bdf8]" />
+              <span>Chase</span>
+            </>
+          ) : (
+            <>
+              <Eye className="w-3.5 h-3.5 text-[#facc15]" />
+              <span>POV</span>
+            </>
+          )}
+          {!vp.isShortLandscape && (
+            <span className="hidden md:inline font-mono-tech text-[10px] text-[#94a3b8]">[T]</span>
+          )}
+        </button>
+
         <button
           type="button"
           tabIndex={-1}
@@ -525,7 +566,24 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(({
         </button>
 
         {!dockCollapsed && (
-          <div className="flex items-center gap-1 sm:gap-1.5 p-1 sm:p-1.5 rounded-lg bg-[#0c121d]/94 border border-[#334155]/95 shadow-lg">
+          <div className="flex items-center gap-1 sm:gap-1.5 p-1 sm:p-1.5 rounded-lg bg-[#0c121d]/94 border border-[#334155]/95 shadow-lg overflow-x-auto max-w-full">
+            <button
+              type="button"
+              tabIndex={-1}
+              data-testid="hud-character-btn"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onOpenPanel('character');
+              }}
+              className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md bg-[#162236] hover:bg-[#1e3250] text-[#f8fafc] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <UserRound className="w-3.5 h-3.5 text-[#f472b6]" />
+              <span>Chibi</span>
+              {!vp.isShortLandscape && (
+                <span className="hidden md:inline font-mono-tech text-[10px] text-[#94a3b8]">[U]</span>
+              )}
+            </button>
+
             <button
               type="button"
               tabIndex={-1}

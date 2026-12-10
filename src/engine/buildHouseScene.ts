@@ -1685,12 +1685,26 @@ export function buildHouseScene(
   kWallSlats.position.set(-5.3, 1.65, 9.74);
   root.add(kWallSlats);
 
+  const makeArchExtrude = (radius: number, depth: number) => {
+    const s = new THREE.Shape();
+    s.moveTo(-radius, 0);
+    s.absarc(0, 0, radius, Math.PI, 0, true);
+    s.lineTo(-radius, 0);
+    const geo = new THREE.ExtrudeGeometry(s, {
+      depth,
+      bevelEnabled: false,
+      curveSegments: 20,
+    });
+    geo.translate(0, 0, -depth * 0.5);
+    return trackGeo(geo);
+  };
+  const kitchenArchGeo = makeArchExtrude(0.875, 0.14);
+
   for (const ax of [-6.35, -3.95]) {
     const archPanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.75, 1.35, 0.14)), amberArchMat);
     archPanel.position.set(ax, 1.78, 9.82);
-    const archTop = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.875, 0.875, 0.14, 18, 1, false, 0, Math.PI)), amberArchMat);
-    archTop.rotation.x = Math.PI / 2;
-    archTop.position.set(ax, 2.45, 9.82);
+    const archTop = new THREE.Mesh(kitchenArchGeo, amberArchMat);
+    archTop.position.set(ax, 2.455, 9.82);
     const archShelf = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.5, 0.06, 0.22)), whiteCabinetMat);
     archShelf.position.set(ax, 1.55, 9.9);
     const archShelf2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.42, 0.05, 0.2)), whiteCabinetMat);
@@ -2990,11 +3004,15 @@ export function buildHouseScene(
   boysWestClad.rotation.y = Math.PI / 2;
   const boysNorthClad = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(7.36, 3.44)), boysBlueWallMat);
   boysNorthClad.position.set(-5.5, 1.71, -8.67);
-  const boysMirrorE = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.05, 0.95, 7.2)), mirrorMat);
-  boysMirrorE.position.set(-1.94, 1.82, -5.0);
-  const boysMirrorW = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.05, 0.95, 4.8)), mirrorMat);
-  boysMirrorW.position.set(-9.02, 1.82, -6.2);
-  root.add(boysWestClad, boysNorthClad, boysMirrorE, boysMirrorW);
+  const boysMirrorEFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.04, 1.03, 7.28)), darkMetalMat);
+  boysMirrorEFrame.position.set(-1.94, 1.82, -5.0);
+  const boysMirrorE = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.03, 0.95, 7.18)), mirrorMat);
+  boysMirrorE.position.set(-1.97, 1.82, -5.0);
+  const boysMirrorWFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.04, 1.03, 4.88)), darkMetalMat);
+  boysMirrorWFrame.position.set(-9.04, 1.82, -6.2);
+  const boysMirrorW = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.03, 0.95, 4.78)), mirrorMat);
+  boysMirrorW.position.set(-9.01, 1.82, -6.2);
+  root.add(boysWestClad, boysNorthClad, boysMirrorEFrame, boysMirrorE, boysMirrorWFrame, boysMirrorW);
 
   // Recessed ceiling downlights in Boys' Bedroom
   for (const gx of [-7.4, -5.5, -3.6]) {
@@ -3054,39 +3072,40 @@ export function buildHouseScene(
       roughness: 0.18,
     }),
   );
-  // White architectural kiosk surround projecting slightly in front of wardrobe
-  const mirrorKiosk = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.92, 2.36, 0.18)), whiteCabinetMat);
-  mirrorKiosk.position.set(-3.35, 1.18, 0.28);
-  // Tall neon-green arched mirror halo (rectangular lower frame + half-circle arch top!)
-  const neonMirrorRect = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.18, 1.56, 0.06)), neonGreenMat);
-  neonMirrorRect.position.set(-3.62, 0.94, 0.22);
-  const neonMirrorArch = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.59, 0.59, 0.06, 20, 1, false, 0, Math.PI)),
-    neonGreenMat,
-  );
-  neonMirrorArch.rotation.x = Math.PI / 2;
-  neonMirrorArch.position.set(-3.62, 1.72, 0.22);
-  // Reflective full-length arched mirror glass inset inside neon green arch
-  const boysMirrorRect = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.04, 1.48, 0.075)), mirrorMat);
-  boysMirrorRect.position.set(-3.62, 0.94, 0.21);
-  const boysMirrorArch = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.52, 0.52, 0.075, 20, 1, false, 0, Math.PI)),
-    mirrorMat,
-  );
-  boysMirrorArch.rotation.x = Math.PI / 2;
-  boysMirrorArch.position.set(-3.62, 1.68, 0.21);
-  // 4 stacked glowing neon-green-lit display cubby shelves along the right column of the mirror booth!
+  // White architectural kiosk surround projecting cleanly in front of wardrobe (front face at z = 0.20)
+  const mirrorKiosk = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.94, 2.38, 0.18)), whiteCabinetMat);
+  mirrorKiosk.position.set(-3.35, 1.19, 0.29);
+  // Tall neon-green arched mirror halo (true vertical arch ExtrudeGeometry, zero Z-fighting!)
+  const neonArchGeo = makeArchExtrude(0.57, 0.04);
+  const mirrorGlassArchGeo = makeArchExtrude(0.5, 0.035);
+  const neonMirrorRect = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.14, 1.48, 0.04)), neonGreenMat);
+  neonMirrorRect.position.set(-3.62, 0.92, 0.18);
+  const neonMirrorArch = new THREE.Mesh(neonArchGeo, neonGreenMat);
+  neonMirrorArch.position.set(-3.62, 1.66, 0.18);
+  // Reflective full-length arched mirror glass cleanly layered in front of neon green halo
+  const boysMirrorRect = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.0, 1.42, 0.035)), mirrorMat);
+  boysMirrorRect.position.set(-3.62, 0.92, 0.155);
+  const boysMirrorArch = new THREE.Mesh(mirrorGlassArchGeo, mirrorMat);
+  boysMirrorArch.position.set(-3.62, 1.63, 0.155);
+  // 4 stacked glowing neon-green-lit display cubby shelves cleanly in front of kiosk face (z = 0.185..0.11)!
   for (let i = 0; i < 4; i++) {
     const cy = 0.44 + i * 0.46;
-    const cubbyBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.38, 0.34, 0.05)), neonGreenMat);
-    cubbyBack.position.set(-2.72, cy, 0.24);
-    const cubbyShelf = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.04, 0.16)), whiteCabinetMat);
-    cubbyShelf.position.set(-2.72, cy - 0.17, 0.22);
-    root.add(cubbyBack, cubbyShelf);
+    const cubbyFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.44, 0.38, 0.04)), darkMetalMat);
+    cubbyFrame.position.set(-2.72, cy, 0.19);
+    const cubbyBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.38, 0.32, 0.03)), neonGreenMat);
+    cubbyBack.position.set(-2.72, cy, 0.17);
+    const cubbyShelf = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.44, 0.035, 0.14)), whiteCabinetMat);
+    cubbyShelf.position.set(-2.72, cy - 0.18, 0.13);
+    const cubbyBottle = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.032, 0.038, 0.13, 8)),
+      i % 2 === 0 ? cyanCabinetMat : marbleMat,
+    );
+    cubbyBottle.position.set(-2.72 + (i % 2 === 0 ? -0.06 : 0.06), cy - 0.1, 0.12);
+    root.add(cubbyFrame, cubbyBack, cubbyShelf, cubbyBottle);
   }
-  // Neon-green floor toe-kick underglow bar
-  const neonKick = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.88, 0.05, 0.12)), neonGreenMat);
-  neonKick.position.set(-3.35, 0.04, 0.2);
+  // Neon-green floor toe-kick underglow bar cleanly proud of kiosk base
+  const neonKick = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.9, 0.05, 0.06)), neonGreenMat);
+  neonKick.position.set(-3.35, 0.04, 0.17);
   root.add(mirrorKiosk, neonMirrorRect, neonMirrorArch, boysMirrorRect, boysMirrorArch, neonKick);
 
   // =========================================================================

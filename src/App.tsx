@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BlueprintOverlay } from './components/BlueprintOverlay';
 import { CctvConsoleOverlay } from './components/CctvConsoleOverlay';
+import { CharacterStudioModal } from './components/CharacterStudioModal';
 import { ControlRoomModal } from './components/ControlRoomModal';
 import { ElevatorPanelModal } from './components/ElevatorPanelModal';
 import { HudOverlay } from './components/HudOverlay';
@@ -8,6 +9,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PauseModal } from './components/PauseModal';
 import { TitleOverlay } from './components/TitleOverlay';
 import { HouseEngine } from './engine/HouseEngine';
+import { loadSavedChibiConfig, saveChibiConfig } from './engine/chibiConfig';
 import {
   applyLightingPreset,
   createInitialHouseSystems,
@@ -19,7 +21,9 @@ import { CCTV_CAMERAS, ROOMS, ROOM_MAP } from './engine/houseLayout';
 import type {
   ActivePanel,
   AppViewMode,
+  CameraMode,
   CctvUiState,
+  ChibiCharacterConfig,
   DoorLockGroup,
   HouseSystemsState,
   LightingPresetId,
@@ -106,6 +110,18 @@ function loadSavedHouseSystems(): HouseSystemsState {
   }
 }
 
+const STORAGE_KEY_CAMERA = 'pbb_house_camera_mode_v1';
+
+function loadSavedCameraMode(): CameraMode {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY_CAMERA);
+    if (raw === 'first_person' || raw === 'third_person') return raw;
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'third_person';
+}
+
 const INITIAL_TELEMETRY: PlayerTelemetry = {
   x: ROOM_MAP.living.spawnPoint.x,
   y: 0,
@@ -119,6 +135,7 @@ const INITIAL_TELEMETRY: PlayerTelemetry = {
   crouching: false,
   posture: 'standing',
   postureLabel: null,
+  cameraMode: 'third_person',
   holdingPropLabel: null,
   pointerLocked: false,
   interactPrompt: null,
@@ -134,8 +151,13 @@ export default function App() {
   });
   const [activePanel, setActivePanel] = useState<ActivePanel>('none');
   const [systems, setSystems] = useState<HouseSystemsState>(loadSavedHouseSystems);
+  const [chibiConfig, setChibiConfig] = useState<ChibiCharacterConfig>(loadSavedChibiConfig);
+  const [cameraMode, setCameraMode] = useState<CameraMode>(loadSavedCameraMode);
   const [cctv, setCctv] = useState<CctvUiState>(INITIAL_CCTV);
-  const [telemetry, setTelemetry] = useState<PlayerTelemetry>(INITIAL_TELEMETRY);
+  const [telemetry, setTelemetry] = useState<PlayerTelemetry>(() => ({
+    ...INITIAL_TELEMETRY,
+    cameraMode: loadSavedCameraMode(),
+  }));
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -222,13 +244,20 @@ export default function App() {
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return;
-    const engine = new HouseEngine(el, loadSavedHouseSystems(), INITIAL_CCTV, {
-      onTelemetry: (t) => callbacksRef.current.onTelemetry(t),
-      onToggleRoomLight: (id) => callbacksRef.current.onToggleRoomLight(id),
-      onOpenPanel: (panel, camId) => callbacksRef.current.onOpenPanel(panel, camId),
-      onSystemAction: (act) => callbacksRef.current.onSystemAction(act),
-      onToast: (msg) => callbacksRef.current.onToast(msg),
-    });
+    const engine = new HouseEngine(
+      el,
+      loadSavedHouseSystems(),
+      INITIAL_CCTV,
+      {
+        onTelemetry: (t) => callbacksRef.current.onTelemetry(t),
+        onToggleRoomLight: (id) => callbacksRef.current.onToggleRoomLight(id),
+        onOpenPanel: (panel, camId) => callbacksRef.current.onOpenPanel(panel, camId),
+        onSystemAction: (act) => callbacksRef.current.onSystemAction(act),
+        onToast: (msg) => callbacksRef.current.onToast(msg),
+      },
+      loadSavedChibiConfig(),
+      loadSavedCameraMode(),
+    );
     engineRef.current = engine;
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') {
@@ -270,6 +299,34 @@ export default function App() {
     engineRef.current?.updateCctvState(cctv);
   }, [cctv]);
 
+  useEffect(() => {
+    engineRef.current?.setChibiConfig(chibiConfig);
+    saveChibiConfig(chibiConfig);
+  }, [chibiConfig]);
+
+  const handleChangeCameraMode = useCallback((mode: CameraMode) => {
+    setCameraMode(mode);
+    engineRef.current?.setCameraMode(mode);
+    try {
+      window.localStorage.setItem(STORAGE_KEY_CAMERA, mode);
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  const handleToggleCameraMode = useCallback(() => {
+    setCameraMode((prev) => {
+      const next: CameraMode = prev === 'third_person' ? 'first_person' : 'third_person';
+      engineRef.current?.setCameraMode(next);
+      try {
+        window.localStorage.setItem(STORAGE_KEY_CAMERA, next);
+      } catch {
+        // Ignore storage access errors
+      }
+      return next;
+    });
+  }, []);
+
   // Global keyboard shortcuts (Title start, L Control Room, C CCTV, M Blueprint, Esc/P Pause)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -301,6 +358,10 @@ export default function App() {
         if (e.code === 'KeyP') {
           setActivePanel('none');
           setViewMode('paused');
+        } else if (e.code === 'KeyT' && !e.repeat) {
+          handleToggleCameraMode();
+        } else if (e.code === 'KeyU' && !e.repeat) {
+          setActivePanel((p) => (p === 'character' ? 'none' : 'character'));
         } else if (e.code === 'KeyL') {
           setActivePanel((p) => (p === 'control_room' ? 'none' : 'control_room'));
         } else if (e.code === 'KeyC') {
@@ -312,7 +373,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [viewMode, activePanel]);
+  }, [viewMode, activePanel, handleToggleCameraMode]);
 
   const startInLiving = () => {
     document.body.dataset.state = 'playing';
@@ -353,6 +414,11 @@ export default function App() {
         <TitleOverlay
           onStart={startInLiving}
           onStartControlRoom={startInControlRoom}
+          onCustomizeChibi={() => {
+            document.body.dataset.state = 'playing';
+            setViewMode('playing');
+            setActivePanel('character');
+          }}
         />
       )}
 
@@ -362,6 +428,7 @@ export default function App() {
           systems={systems}
           toastMessage={toastMessage}
           onOpenPanel={(panel) => setActivePanel(panel)}
+          onToggleCameraMode={handleToggleCameraMode}
           onToggleAudio={() =>
             setSystems((prev) => ({ ...prev, ambientAudio: !prev.ambientAudio }))
           }
@@ -370,6 +437,18 @@ export default function App() {
           onStandUp={() => engineRef.current?.standUp()}
           onVirtualMove={handleVirtualMove}
           onJump={handleJump}
+        />
+      )}
+
+      {viewMode === 'playing' && activePanel === 'character' && (
+        <CharacterStudioModal
+          config={chibiConfig}
+          cameraMode={cameraMode}
+          onChange={setChibiConfig}
+          onChangeCameraMode={handleChangeCameraMode}
+          onRotatePreview={(dy) => engineRef.current?.rotateStudioPreview(dy)}
+          onResetPreviewAngle={() => engineRef.current?.resetStudioPreview()}
+          onClose={() => setActivePanel('none')}
         />
       )}
 

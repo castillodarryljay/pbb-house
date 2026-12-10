@@ -116,12 +116,14 @@ export function stepPlayerPhysics(
   input: PlayerInputState,
   colliders: AabbCollider[],
   rawDt: number,
+  standEyeHeight = STAND_EYE_HEIGHT,
 ): { landed: boolean; jumped: boolean; stepMoved: number } {
   const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
   body.crouching = input.crouch;
 
-  // Smooth eye height transition
-  const targetEye = body.crouching ? CROUCH_EYE_HEIGHT : STAND_EYE_HEIGHT;
+  // Smooth eye height transition (scales cleanly with Chibi true-to-size height)
+  const crouchEye = Math.max(0.88, standEyeHeight * (CROUCH_EYE_HEIGHT / STAND_EYE_HEIGHT));
+  const targetEye = body.crouching ? crouchEye : standEyeHeight;
   body.eyeHeight += (targetEye - body.eyeHeight) * (1 - Math.exp(-14 * dt));
 
   // Coyote time & jump buffering

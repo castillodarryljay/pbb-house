@@ -4,6 +4,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 interface TitleOverlayProps {
   onStart: () => void;
   onStartControlRoom: () => void;
+  onCustomizeChibi: () => void;
 }
 
 export const PBB_LOGO_URL =
@@ -12,6 +13,7 @@ export const PBB_LOGO_URL =
 export const TitleOverlay: React.FC<TitleOverlayProps> = ({
   onStart,
   onStartControlRoom,
+  onCustomizeChibi,
 }) => {
   return (
     <div
@@ -60,7 +62,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
         <div className="h-px w-full max-w-[360px] bg-gradient-to-r from-[#38bdf8]/70 via-[#facc15]/50 to-transparent mb-2.5 sm:mb-3" />
 
         <p className="text-xs sm:text-sm text-[#cbd5e1] font-medium">
-          16 Rooms · Control Room · 14-Cam Live CCTV
+          16 Rooms · Custom Chibi Avatar · POV &amp; Chase Cam · 14-Cam Live CCTV
         </p>
 
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 mt-4 sm:mt-6">
@@ -74,6 +76,18 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
             className="px-5 py-2.5 sm:px-7 sm:py-3.5 rounded-md bg-[#f8fafc] text-[#0b0e13] font-display font-semibold text-sm sm:text-base tracking-wide hover:bg-[#38bdf8] hover:text-[#08101c] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38bdf8]"
           >
             Enter House
+          </button>
+
+          <button
+            type="button"
+            data-testid="title-customize-chibi-btn"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onCustomizeChibi();
+            }}
+            className="px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-md bg-[#17253a]/95 text-[#f8fafc] border border-[#f472b6]/70 font-medium text-xs sm:text-sm hover:bg-[#f472b6] hover:text-[#08101c] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f472b6]"
+          >
+            Customize Chibi
           </button>
 
           <button
@@ -94,10 +108,10 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
       {/* Single flat borderless control-hint line in bottom safe margin */}
       <div className="relative z-10 sm:px-4 md:px-10 pt-3 pb-1 flex items-center justify-between text-[10px] sm:text-xs text-[#cbd5e1]/85 font-mono-tech shrink-0">
         <span className="hidden lg:inline">
-          WASD Move · Mouse / Arrows Look · Space Jump · E Interact · F Throw · C CCTV · L Control Room · M Blueprint · Esc Pause
+          WASD Move · Mouse Look · Space Jump · E Interact · T POV/Chase Cam · U Customize Chibi · C CCTV · L Control Room · M Map
         </span>
         <span className="lg:hidden">
-          Drag screen to look · Touch pad to walk · Tap Control Room, CCTV, or Map
+          Drag screen to look · Touch pad to walk · Tap Chase/POV or Chibi to customize
         </span>
       </div>
     </div>

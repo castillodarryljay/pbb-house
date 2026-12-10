@@ -31,6 +31,13 @@ import {
   toggleDoorLockGroup,
   toggleRoomLight,
 } from './houseControls';
+import {
+  CHIBI_PRESETS,
+  DEFAULT_CHIBI_CONFIG,
+  computeChaseCameraPosition,
+  randomizeChibiConfig,
+  sanitizeChibiConfig,
+} from './chibiConfig';
 
 test('blueprint defines all 16 distinct rooms including Control Room and 14 CCTV cameras', () => {
   assert.equal(ROOMS.length, 16);
@@ -293,6 +300,60 @@ test('all chairs, sofas, beds, stools, toilets, showers, and appliances register
   const washerHit = raycastInteractSpots(10.85, 1.3, 6.2, 0, -0.45, -0.893, spots, 3.4);
   assert.ok(washerHit && washerHit.spot.applianceAction === 'washer', 'Ray aimed at Washer should hit washer');
 });
+
+test('Chibi character config sanitizes bounds, validates presets, and randomizes safely', () => {
+  const sanitized = sanitizeChibiConfig({
+    name: '  Kuya Star  ',
+    hairStyle: 'invalid_style' as never,
+    skinColor: 'not-a-hex',
+    heightMeters: 9.9,
+    headScale: 0.2,
+    chaseDistance: 12.0,
+    blushIntensity: -5,
+  });
+
+  assert.equal(sanitized.name, 'Kuya Star');
+  assert.equal(sanitized.hairStyle, DEFAULT_CHIBI_CONFIG.hairStyle);
+  assert.equal(sanitized.skinColor, DEFAULT_CHIBI_CONFIG.skinColor);
+  assert.equal(sanitized.heightMeters, 1.75);
+  assert.equal(sanitized.headScale, 0.85);
+  assert.equal(sanitized.chaseDistance, 3.4);
+  assert.equal(sanitized.blushIntensity, 0);
+
+  assert.equal(CHIBI_PRESETS.length, 5);
+  for (const preset of CHIBI_PRESETS) {
+    const clean = sanitizeChibiConfig(preset.config);
+    assert.deepEqual(clean, preset.config, `Preset ${preset.id} must be valid and canonical`);
+    assert.ok(clean.heightMeters >= 1.35 && clean.heightMeters <= 1.75);
+  }
+
+  const rand = randomizeChibiConfig('Mika');
+  assert.equal(rand.name, 'Mika');
+  assert.deepEqual(sanitizeChibiConfig(rand), rand);
+});
+
+test('Chase Cam spring-arm solver blocks wall/ceiling clipping while passing cleanly over low furniture', () => {
+  const wallAndSofa = [
+    // Solid north wall at z = 0 (tall)
+    { id: 'wall_n', minX: -5, maxX: 5, minZ: -0.2, maxZ: 0.0, minY: 0, maxY: 3.4 },
+    // Low sofa at z = 1.2 (maxY = 0.85 < 1.35 should NOT block chase cam)
+    { id: 'low_sofa', minX: -2, maxX: 2, minZ: 1.0, maxZ: 1.6, minY: 0, maxY: 0.85 },
+  ];
+
+  // Player at z = 1.8 looking south (+Z), so chase cam extends backward toward north wall (-Z)
+  const hitWall = computeChaseCameraPosition(0, 1.5, 1.8, 0, 0, -1, 3.0, wallAndSofa, 3.4, 0.24);
+  assert.ok(hitWall.z >= 0.23, `Chase cam must stay inside north wall (z=${hitWall.z.toFixed(3)})`);
+  assert.ok(hitWall.distance < 1.7, 'Chase cam pulled inward smoothly before hitting wall');
+
+  // Open direction (+Z) with only low furniture should keep full desired chase distance
+  const openCam = computeChaseCameraPosition(0, 1.5, 1.8, 0, 0, 1, 2.5, wallAndSofa, 3.4, 0.24);
+  assert.ok(Math.abs(openCam.distance - 2.5) < 1e-4, 'Open chase cam keeps full follow distance');
+
+  // Aiming steeply upward must clamp safely beneath room ceiling
+  const ceilCam = computeChaseCameraPosition(0, 2.0, 1.8, 0, 0.9, 0.435, 3.0, [], 3.2, 0.24);
+  assert.ok(ceilCam.y <= 3.05, `Chase cam must stay beneath ceiling (y=${ceilCam.y.toFixed(3)})`);
+});
+
 
 
 

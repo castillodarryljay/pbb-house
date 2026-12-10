@@ -29,11 +29,15 @@ import {
   paintHouseTvCanvas,
   type ProceduralTextureBank,
 } from './textures';
+import { ChibiCharacterRig } from './chibiCharacter';
+import { DEFAULT_CHIBI_CONFIG, computeChaseCameraPosition } from './chibiConfig';
 import type {
   ActivePanel,
   AppViewMode,
+  CameraMode,
   CctvCameraDef,
   CctvUiState,
+  ChibiCharacterConfig,
   ElevatorFloor,
   HouseSystemsState,
   InteractPrompt,
@@ -43,6 +47,11 @@ import type {
   PlayerTelemetry,
   RoomId,
 } from './types';
+
+function dampAngle(current: number, target: number, lambda: number, dt: number): number {
+  const diff = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+  return current + diff * (1 - Math.exp(-lambda * dt));
+}
 
 export interface EngineCallbacks {
   onTelemetry: (telemetry: PlayerTelemetry) => void;
@@ -107,6 +116,11 @@ export class HouseEngine {
   private pointLightPool: THREE.PointLight[] = [];
 
   private player: PlayerBody;
+  private chibi: ChibiCharacterRig;
+  private cameraMode: CameraMode = 'third_person';
+  private currentChaseDist = 2.45;
+  private chibiFacingYaw = Math.PI;
+  private studioOrbitYaw = 0.24;
   private yaw: number;
   private pitch = -0.04;
   private physicsProps: PhysicsPropState[];
@@ -187,11 +201,15 @@ export class HouseEngine {
     initialSystems: HouseSystemsState,
     initialCctv: CctvUiState,
     callbacks: EngineCallbacks,
+    initialChibiConfig: ChibiCharacterConfig = DEFAULT_CHIBI_CONFIG,
+    initialCameraMode: CameraMode = 'third_person',
   ) {
     this.container = container;
     this.systems = initialSystems;
     this.cctvState = initialCctv;
     this.callbacks = callbacks;
+    this.cameraMode = initialCameraMode;
+    this.currentChaseDist = initialChibiConfig.chaseDistance;
     this.isSoftwareGl = detectSoftwareWebGL();
 
     const width = Math.max(container.clientWidth, 1);
@@ -294,10 +312,16 @@ export class HouseEngine {
       this.monitorTargets.set(mon.cameraId, rt);
     }
 
-    // Spawn player in Living Area with wide unobstructed vista
+    // Spawn player in Living Area with wide unobstructed vista + customizable 3D Chibi
     const spawn = ROOM_MAP.living.spawnPoint;
     this.player = createPlayerBody(spawn.x, spawn.z);
     this.yaw = spawn.yaw;
+    this.chibi = new ChibiCharacterRig(initialChibiConfig);
+    this.player.eyeHeight = this.chibi.getEyeHeightMeters();
+    this.chibiFacingYaw = spawn.yaw + Math.PI;
+    this.chibi.root.position.set(spawn.x, 0, spawn.z);
+    this.chibi.root.rotation.y = this.chibiFacingYaw;
+    this.scene.add(this.chibi.root);
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.playerCamera);
@@ -307,6 +331,46 @@ export class HouseEngine {
     this.bindEvents();
     this.lastFrameMs = performance.now();
     this.tick();
+  }
+
+  public setChibiConfig(config: ChibiCharacterConfig) {
+    this.chibi.rebuild(config);
+    if (this.posture === 'standing' && !this.player.crouching) {
+      this.player.eyeHeight = this.chibi.getEyeHeightMeters();
+    }
+    this.shadowDirty = true;
+    this.syncPlayerCamera(0.016);
+  }
+
+  public setCameraMode(mode: CameraMode, silent = false) {
+    if (this.cameraMode === mode) return;
+    this.cameraMode = mode;
+    this.currentChaseDist = this.chibi.getConfig().chaseDistance;
+    if (mode === 'third_person') {
+      this.pitch = THREE.MathUtils.clamp(this.pitch, -0.78, 0.58);
+    }
+    this.syncPlayerCamera(0.016);
+    this.updateRaycastPrompt(true);
+    this.emitTelemetry(true);
+    if (!silent) {
+      this.callbacks.onToast(
+        mode === 'third_person' ? 'Camera: Chase Cam (3rd Person)' : 'Camera: POV (1st Person)',
+      );
+    }
+  }
+
+  public toggleCameraMode(): CameraMode {
+    const next: CameraMode = this.cameraMode === 'third_person' ? 'first_person' : 'third_person';
+    this.setCameraMode(next);
+    return next;
+  }
+
+  public rotateStudioPreview(deltaYaw: number) {
+    this.studioOrbitYaw += deltaYaw;
+  }
+
+  public resetStudioPreview() {
+    this.studioOrbitYaw = 0.24;
   }
 
   public setViewMode(mode: AppViewMode) {
@@ -640,8 +704,9 @@ export class HouseEngine {
     this.player.vy = 0;
     this.player.vz = 0;
     this.yaw = room.spawnPoint.yaw;
+    this.chibiFacingYaw = room.spawnPoint.yaw + Math.PI;
     this.pitch = -0.05;
-    this.syncPlayerCamera();
+    this.syncPlayerCamera(0.016);
     this.lightsDirty = true;
     this.updateRaycastPrompt(true);
     this.emitTelemetry(true);
@@ -868,20 +933,78 @@ export class HouseEngine {
     }
   }
 
-  private syncPlayerCamera() {
-    const bobAmp = this.player.grounded && Math.hypot(this.player.vx, this.player.vz) > 0.4 ? 0.032 : 0;
+  private syncPlayerCamera(dt = 0.016) {
+    const speed = Math.hypot(this.player.vx, this.player.vz);
+    const bobAmp =
+      this.cameraMode === 'first_person' && this.player.grounded && speed > 0.4 ? 0.032 : 0;
     const bobY = Math.sin(this.player.walkDistance * 2.9) * bobAmp;
     const elevVibY =
       this.elevatorRide?.phase === 'moving'
         ? Math.sin((performance.now() - this.elevatorRide.phaseStartMs) * 0.032) * 0.008
         : 0;
-    this.playerCamera.position.set(
+
+    if (this.cameraMode === 'first_person') {
+      this.playerCamera.position.set(
+        this.player.x,
+        this.player.y + this.player.eyeHeight + bobY + elevVibY,
+        this.player.z,
+      );
+      this.playerCamera.rotation.y = this.yaw;
+      this.playerCamera.rotation.x = this.pitch;
+      this.playerCamera.rotation.z = 0;
+      return;
+    }
+
+    // Third-person Chase Cam with real wall/door/ceiling spring-arm collision
+    const clampedPitch = THREE.MathUtils.clamp(this.pitch, -0.78, 0.58);
+    const cosP = Math.cos(clampedPitch);
+    const fwdX = -Math.sin(this.yaw) * cosP;
+    const fwdY = Math.sin(clampedPitch);
+    const fwdZ = -Math.cos(this.yaw) * cosP;
+
+    // Back-and-slightly-upward spring arm direction
+    let bx = -fwdX;
+    let by = -fwdY + 0.1;
+    let bz = -fwdZ;
+    const bLen = Math.hypot(bx, by, bz) || 1;
+    bx /= bLen;
+    by /= bLen;
+    bz /= bLen;
+
+    const chibiHeight = this.chibi.getConfig().heightMeters;
+    const pivotY =
+      this.posture !== 'standing'
+        ? (this.seatPose?.eyeY ?? 1.1) + 0.18
+        : this.player.y + (this.player.crouching ? chibiHeight * 0.64 : chibiHeight * 0.78) + 0.08;
+
+    const room = getRoomAtPosition(this.player.x, this.player.z);
+    const ceilY = room.ceilingHeight ?? 3.4;
+    const desiredDist = this.chibi.getConfig().chaseDistance;
+    const hit = computeChaseCameraPosition(
       this.player.x,
-      this.player.y + this.player.eyeHeight + bobY + elevVibY,
+      pivotY,
       this.player.z,
+      bx,
+      by,
+      bz,
+      desiredDist,
+      this.getCachedActiveColliders(),
+      ceilY,
+      0.24,
     );
+
+    // Snap quickly inward when backing into a wall; ease smoothly outward when open space returns
+    const dampLambda = hit.distance < this.currentChaseDist ? 28 : 9;
+    this.currentChaseDist = THREE.MathUtils.damp(this.currentChaseDist, hit.distance, dampLambda, dt);
+
+    const camX = this.player.x + bx * this.currentChaseDist;
+    const camY = Math.max(0.3, Math.min(ceilY - 0.18, pivotY + by * this.currentChaseDist)) + elevVibY;
+    const camZ = this.player.z + bz * this.currentChaseDist;
+
+    this.playerCamera.position.set(camX, camY, camZ);
     this.playerCamera.rotation.y = this.yaw;
-    this.playerCamera.rotation.x = this.pitch;
+    this.playerCamera.rotation.x = clampedPitch;
+    this.playerCamera.rotation.z = 0;
   }
 
   private updateRaycastPrompt(force = false) {
@@ -893,12 +1016,13 @@ export class HouseEngine {
     if (!force && now - this.lastRaycastMs < 55) return;
     this.lastRaycastMs = now;
 
+    const maxReach = this.cameraMode === 'third_person' ? 3.4 + this.currentChaseDist : 3.4;
     this.raycaster.setFromCamera(_centerNdc, this.playerCamera);
-    this.raycaster.far = 3.4;
+    this.raycaster.far = maxReach;
     const hits = this.raycaster.intersectObjects(this.built.interactables, false);
 
     let bestPrompt: InteractPrompt | null = null;
-    let bestDist = 3.4;
+    let bestDist = maxReach;
 
     if (hits.length > 0) {
       const hitObj = hits[0].object;
@@ -947,7 +1071,7 @@ export class HouseEngine {
     const promptId = this.currentPrompt?.id ?? '';
 
     // Quantized signature prevents idle React re-renders when player stands still
-    const sig = `${Math.round(this.player.x * 20)}|${Math.round(this.player.z * 20)}|${Math.round(this.yaw * 25)}|${room.id}|${inCab ? 1 : 0}|${moving ? 1 : 0}|${this.player.crouching ? 1 : 0}|${this.posture}|${heldProp ?? ''}|${this.pointerLocked ? 1 : 0}|${promptId}`;
+    const sig = `${Math.round(this.player.x * 20)}|${Math.round(this.player.z * 20)}|${Math.round(this.yaw * 25)}|${room.id}|${inCab ? 1 : 0}|${moving ? 1 : 0}|${this.player.crouching ? 1 : 0}|${this.posture}|${this.cameraMode}|${heldProp ?? ''}|${this.pointerLocked ? 1 : 0}|${promptId}`;
     if (!force && sig === this.lastTelemetrySig) return;
     this.lastTelemetrySig = sig;
     this.lastTelemetryTime = now;
@@ -965,6 +1089,7 @@ export class HouseEngine {
       crouching: this.player.crouching,
       posture: this.posture,
       postureLabel: this.postureLabel,
+      cameraMode: this.cameraMode,
       holdingPropLabel: heldProp,
       pointerLocked: this.pointerLocked,
       interactPrompt: this.currentPrompt,
@@ -1080,15 +1205,63 @@ export class HouseEngine {
       bm.emissiveIntensity = alarmFlash;
     }
 
-    // 6. Update 3D Physics Prop Meshes
+    // 6. Update Articulated 3D Chibi Character Transform & Animation
+    const speed = Math.hypot(this.player.vx, this.player.vz);
+    if (this.activePanel === 'character') {
+      // Hold calm idle facing forward in Studio mode
+      this.chibi.root.position.set(this.player.x, 0, this.player.z);
+      this.chibi.root.rotation.y = this.chibiFacingYaw;
+      this.chibi.updateAnimation(dt, 0, true, false, 'standing', false, 0, this.elapsed);
+    } else {
+      let targetFacing = this.chibiFacingYaw;
+      if (this.posture !== 'standing' || this.cameraMode === 'first_person' || this.heldPropId) {
+        targetFacing = this.yaw + Math.PI;
+      } else if (speed > 0.25) {
+        targetFacing = Math.atan2(this.player.vx, this.player.vz);
+      }
+      this.chibiFacingYaw = dampAngle(this.chibiFacingYaw, targetFacing, 12, dt);
+
+      const chibiY =
+        this.posture === 'lying'
+          ? 0.44
+          : this.posture === 'sitting'
+            ? 0.24
+            : this.player.y;
+      this.chibi.root.position.set(this.player.x, chibiY, this.player.z);
+      this.chibi.root.rotation.y = this.chibiFacingYaw;
+      this.chibi.updateAnimation(
+        dt,
+        speed,
+        this.player.grounded,
+        this.player.crouching,
+        this.posture,
+        this.heldPropId !== null,
+        this.pitch,
+        this.elapsed,
+      );
+      if (speed > 0.1 || !this.player.grounded) {
+        this.shadowDirty = true;
+      }
+    }
+
+    // 7. Update 3D Physics Prop Meshes
     for (const prop of this.physicsProps) {
       const mesh = this.built.physicsMeshes.get(prop.id);
       if (!mesh) continue;
       if (prop.held) {
-        this.playerCamera.getWorldDirection(_scratchDir);
-        prop.x = this.playerCamera.position.x + _scratchDir.x * 1.15;
-        prop.y = Math.max(prop.halfHeight + 0.05, this.playerCamera.position.y + _scratchDir.y * 1.15 - 0.12);
-        prop.z = this.playerCamera.position.z + _scratchDir.z * 1.15;
+        if (this.cameraMode === 'third_person') {
+          const chH = this.chibi.getConfig().heightMeters;
+          const fx = Math.sin(this.chibiFacingYaw);
+          const fz = Math.cos(this.chibiFacingYaw);
+          prop.x = this.player.x + fx * 0.54;
+          prop.y = Math.max(prop.halfHeight + 0.05, this.player.y + chH * 0.52);
+          prop.z = this.player.z + fz * 0.54;
+        } else {
+          this.playerCamera.getWorldDirection(_scratchDir);
+          prop.x = this.playerCamera.position.x + _scratchDir.x * 1.15;
+          prop.y = Math.max(prop.halfHeight + 0.05, this.playerCamera.position.y + _scratchDir.y * 1.15 - 0.12);
+          prop.z = this.playerCamera.position.z + _scratchDir.z * 1.15;
+        }
       }
       mesh.position.set(prop.x, prop.y, prop.z);
       if (prop.kind !== 'crate') {
@@ -1115,6 +1288,9 @@ export class HouseEngine {
     if (!cam || !rt) return;
 
     // Temporarily hide monitor screen meshes during offscreen render to avoid WebGL texture feedback loops
+    // and ensure the player's Chibi character is visible on all live CCTV feeds!
+    const prevChibiVis = this.chibi.root.visible;
+    this.chibi.setVisible(true);
     for (let i = 0; i < this.built.controlMonitors.length; i++) {
       this.built.controlMonitors[i].mesh.visible = false;
     }
@@ -1129,6 +1305,7 @@ export class HouseEngine {
     for (let i = 0; i < this.built.controlMonitors.length; i++) {
       this.built.controlMonitors[i].mesh.visible = true;
     }
+    this.chibi.setVisible(prevChibiVis);
     this.lightsDirty = true;
   }
 
@@ -1136,8 +1313,9 @@ export class HouseEngine {
     const w = this.renderer.domElement.clientWidth || 1;
     const h = this.renderer.domElement.clientHeight || 1;
 
-    // 1. Live Multi-Camera CCTV Console Rendering
+    // 1. Live Multi-Camera CCTV Console Rendering (Chibi always visible on all 14 cameras)
     if (this.activePanel === 'cctv') {
+      this.chibi.setVisible(true);
       const prevExposure = this.renderer.toneMappingExposure;
       const prevHemiColor = this.hemiLight.color.clone();
       const prevHemiInt = this.hemiLight.intensity;
@@ -1204,8 +1382,54 @@ export class HouseEngine {
       return;
     }
 
-    // 2. Title Screen Cinematic Live Architectural Flyover
+    // 2. Live 360° Interactive Chibi Character Studio Preview (inside the real 3D house)
+    if (this.activePanel === 'character') {
+      this.chibi.setVisible(true);
+      const chH = this.chibi.getConfig().heightMeters;
+      const focusY = chH * 0.56;
+      const orbitAng = this.chibiFacingYaw + this.studioOrbitYaw;
+      const dirX = Math.sin(orbitAng);
+      const dirZ = Math.cos(orbitAng);
+      const room = getRoomAtPosition(this.player.x, this.player.z);
+      const ceilY = room.ceilingHeight ?? 3.4;
+      const desiredDist = w < 768 ? 2.95 : 2.15;
+      const hit = computeChaseCameraPosition(
+        this.player.x,
+        focusY + 0.16,
+        this.player.z,
+        dirX,
+        0.1,
+        dirZ,
+        desiredDist,
+        this.getCachedActiveColliders(),
+        ceilY,
+        0.22,
+      );
+      this.playerCamera.position.set(hit.x, hit.y, hit.z);
+
+      // Frame the Chibi cleanly in the open viewport area beside/above the Customizer Drawer
+      const rightX = Math.cos(orbitAng);
+      const rightZ = -Math.sin(orbitAng);
+      if (w >= 768) {
+        // Desktop/tablet landscape: drawer docks on the right, so frame Chibi cleanly in the left half
+        _scratchVec.set(
+          this.player.x + rightX * 0.44,
+          focusY - 0.04,
+          this.player.z + rightZ * 0.44,
+        );
+      } else {
+        // Mobile portrait: drawer docks at bottom, so frame full Chibi cleanly in the upper half
+        _scratchVec.set(this.player.x, focusY - 0.44, this.player.z);
+      }
+      this.playerCamera.lookAt(_scratchVec);
+      this.updateDynamicRoomLights(this.playerCamera.position);
+      this.renderer.render(this.scene, this.playerCamera);
+      return;
+    }
+
+    // 3. Title Screen Cinematic Live Architectural Flyover
     if (this.viewMode === 'title') {
+      this.chibi.setVisible(true);
       const t = this.elapsed * 0.16;
       const camX = 2.8 + Math.sin(t) * 4.4;
       const camZ = 15.8 + Math.cos(t * 0.7) * 2.1;
@@ -1218,9 +1442,10 @@ export class HouseEngine {
       return;
     }
 
-    // 3. Standard First-Person Walkthrough View
+    // 4. Walkthrough View (POV hides Chibi body during main render; Chase Cam renders full articulated Chibi)
     this.renderControlRoomMonitors();
-    this.syncPlayerCamera();
+    this.chibi.setVisible(this.cameraMode === 'third_person');
+    this.syncPlayerCamera(0.016);
     this.updateDynamicRoomLights(this.playerCamera.position);
     this.renderer.render(this.scene, this.playerCamera);
   }
@@ -1351,6 +1576,7 @@ export class HouseEngine {
           },
           activeColliders,
           dt,
+          this.chibi.getEyeHeightMeters(),
         );
         this.jumpQueued = false;
 
@@ -1375,7 +1601,7 @@ export class HouseEngine {
         this.shadowDirty = true;
       }
 
-      this.syncPlayerCamera();
+      this.syncPlayerCamera(dt);
       this.updateRaycastPrompt(false);
       this.emitTelemetry(false);
     }
@@ -1594,6 +1820,7 @@ export class HouseEngine {
     this.renderer.domElement.removeEventListener('touchcancel', this.handleTouchEnd);
 
     this.monitorTargets.forEach((rt) => rt.dispose());
+    this.chibi.dispose();
     this.built.dispose();
     this.textures.dispose();
     this.audio.dispose();

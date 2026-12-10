@@ -145,7 +145,71 @@ export interface HouseSystemsState {
 }
 
 export type AppViewMode = 'title' | 'playing' | 'paused';
-export type ActivePanel = 'none' | 'control_room' | 'cctv' | 'blueprint' | 'elevator';
+export type ActivePanel = 'none' | 'control_room' | 'cctv' | 'blueprint' | 'elevator' | 'character';
+export type CameraMode = 'first_person' | 'third_person';
+
+export type ChibiHairStyle =
+  | 'short_fluffy'
+  | 'twin_tails'
+  | 'long_flowing'
+  | 'ponytail'
+  | 'twin_buns'
+  | 'curly_bob'
+  | 'side_sweep'
+  | 'spiky';
+
+export type ChibiExpression = 'happy' | 'wink' | 'starry' | 'cool' | 'shy' | 'sleepy';
+
+export type ChibiOutfitStyle =
+  | 'pbb_tee'
+  | 'hoodie'
+  | 'varsity'
+  | 'overalls'
+  | 'dress'
+  | 'pajamas'
+  | 'tracksuit';
+
+export type ChibiHatStyle =
+  | 'none'
+  | 'cap'
+  | 'cat_ears'
+  | 'bunny_ears'
+  | 'beanie'
+  | 'crown'
+  | 'headphones';
+
+export type ChibiGlassesStyle = 'none' | 'round' | 'star_shades' | 'square' | 'heart';
+
+export type ChibiBackAccessory = 'none' | 'backpack' | 'angel_wings' | 'devil_wings' | 'cat_tail';
+
+export type ChibiShoeStyle = 'sneakers' | 'boots' | 'slippers' | 'loafers';
+
+export interface ChibiCharacterConfig {
+  name: string;
+  skinColor: string;
+  hairStyle: ChibiHairStyle;
+  hairColor: string;
+  expression: ChibiExpression;
+  eyeColor: string;
+  blushIntensity: number; // 0..1
+  outfitStyle: ChibiOutfitStyle;
+  topColor: string;
+  accentColor: string;
+  bottomColor: string;
+  hatStyle: ChibiHatStyle;
+  hatColor: string;
+  glassesStyle: ChibiGlassesStyle;
+  backAccessory: ChibiBackAccessory;
+  accessoryColor: string;
+  shoeStyle: ChibiShoeStyle;
+  shoeColor: string;
+  /** True-to-size character height in meters (1.35m..1.75m, default 1.56m) */
+  heightMeters: number;
+  /** Stylized chibi head scale multiplier (0.85..1.20, default 1.0) */
+  headScale: number;
+  /** Chase-cam trailing distance in meters (1.6m..3.4m, default 2.45m) */
+  chaseDistance: number;
+}
 
 export interface CctvUiState {
   activeCameraId: string;
@@ -236,6 +300,7 @@ export interface PlayerTelemetry {
   postureLabel: string | null;
   holdingPropLabel: string | null;
   pointerLocked: boolean;
+  cameraMode: CameraMode;
   interactPrompt: InteractPrompt | null;
 }
 
