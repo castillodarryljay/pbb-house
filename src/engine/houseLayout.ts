@@ -52,11 +52,11 @@ export const ROOMS: RoomDef[] = [
     shortName: 'Kitchen',
     bounds: { minX: -9.2, maxX: -1.0, minZ: 9.6, maxZ: 13.6 },
     ceilingHeight: WALL_HEIGHT,
-    floorMaterial: 'terrazzo',
-    wallColor: 0xeaeef2,
-    accentColor: 0x2d87b8,
-    defaultLightColor: '#f7fbff',
-    defaultBrightness: 0.92,
+    floorMaterial: 'oak',
+    wallColor: 0xf1ece0,
+    accentColor: 0xf59e0b,
+    defaultLightColor: '#fff7e8',
+    defaultBrightness: 0.94,
     spawnPoint: { x: -3.2, z: 13.0, yaw: 0.6 },
     blueprintPin: { u: 0.38, v: 0.77 },
   },
@@ -66,11 +66,11 @@ export const ROOMS: RoomDef[] = [
     shortName: 'Gym',
     bounds: { minX: 10.2, maxX: 16.4, minZ: 9.6, maxZ: 19.2 },
     ceilingHeight: WALL_HEIGHT,
-    floorMaterial: 'gym_rubber',
-    wallColor: 0xeaecef,
-    accentColor: 0xe6a119,
-    defaultLightColor: '#f5f8ff',
-    defaultBrightness: 0.9,
+    floorMaterial: 'oak',
+    wallColor: 0x2250bf,
+    accentColor: 0xfacc15,
+    defaultLightColor: '#f7faff',
+    defaultBrightness: 0.94,
     spawnPoint: { x: 11.4, z: 15.8, yaw: -0.9 },
     blueprintPin: { u: 0.86, v: 0.87 },
   },
@@ -80,11 +80,11 @@ export const ROOMS: RoomDef[] = [
     shortName: 'Elevator',
     bounds: { minX: 11.6, maxX: 16.4, minZ: 5.4, maxZ: 9.6 },
     ceilingHeight: WALL_HEIGHT,
-    floorMaterial: 'terrazzo',
-    wallColor: 0xe7ebf0,
-    accentColor: 0xc29348,
-    defaultLightColor: '#fff8ec',
-    defaultBrightness: 0.92,
+    floorMaterial: 'oak',
+    wallColor: 0xe6a818,
+    accentColor: 0xf5b81d,
+    defaultLightColor: '#fff5d6',
+    defaultBrightness: 0.95,
     spawnPoint: { x: 13.9, z: 8.6, yaw: 0.0 },
     blueprintPin: { u: 0.86, v: 0.71 },
   },
@@ -94,11 +94,11 @@ export const ROOMS: RoomDef[] = [
     shortName: 'Baths',
     bounds: { minX: 0.6, maxX: 8.8, minZ: 4.0, maxZ: 9.6 },
     ceilingHeight: WALL_HEIGHT,
-    floorMaterial: 'bath_tile',
-    wallColor: 0xf0f4f7,
-    accentColor: 0x5ca6be,
+    floorMaterial: 'oak',
+    wallColor: 0x6f8280,
+    accentColor: 0x7c9391,
     defaultLightColor: '#f4faff',
-    defaultBrightness: 0.9,
+    defaultBrightness: 0.92,
     spawnPoint: { x: 4.8, z: 5.1, yaw: Math.PI },
     blueprintPin: { u: 0.62, v: 0.71 },
   },
@@ -108,11 +108,11 @@ export const ROOMS: RoomDef[] = [
     shortName: 'Laundry',
     bounds: { minX: 8.8, maxX: 11.6, minZ: 4.0, maxZ: 9.6 },
     ceilingHeight: WALL_HEIGHT,
-    floorMaterial: 'terrazzo',
-    wallColor: 0xf1f3f5,
-    accentColor: 0x628ca8,
+    floorMaterial: 'oak',
+    wallColor: 0x6f8280,
+    accentColor: 0x7c9391,
     defaultLightColor: '#f7faff',
-    defaultBrightness: 0.88,
+    defaultBrightness: 0.92,
     spawnPoint: { x: 9.8, z: 7.4, yaw: 0.0 },
     blueprintPin: { u: 0.72, v: 0.68 },
   },
@@ -431,10 +431,10 @@ export function createHouseWalls(): WallSegment[] {
   push(wallWithOpenings('control_south', 'x', -3.6, 0.6, 7.4, [], WALL_HEIGHT, 0x1e2532, true));
   push(wallWithOpenings('control_east', 'z', 7.4, -10.0, -3.6, [], WALL_HEIGHT, 0x1e2532, true));
 
-  // 10. BATH ROOMS & LAUNDRY BLOCK
-  push(wallWithOpenings('bath_laundry_north', 'x', 4.0, 0.6, 11.6, [], WALL_HEIGHT, 0xeef2f6, true));
+  // 10. BATH ROOMS & LAUNDRY BLOCK (Moody Sage-Grey Venetian Plaster matching video 00:20–00:23!)
+  push(wallWithOpenings('bath_laundry_north', 'x', 4.0, 0.6, 11.6, [], WALL_HEIGHT, 0x6f8280, true));
   // East wall of Laundry down to Elevator Entrance
-  push(wallWithOpenings('laundry_east', 'z', 11.6, 4.0, 9.6, [{ from: 6.4, to: 9.6, headerHeight: 2.8 }], WALL_HEIGHT, 0xedf0f4));
+  push(wallWithOpenings('laundry_east', 'z', 11.6, 4.0, 9.6, [{ from: 6.4, to: 9.6, headerHeight: 2.8 }], WALL_HEIGHT, 0x6f8280));
   // Bath 1 & Bath 2 enclosure (x: [1.4, 8.8], z: [6.2, 9.6])
   push(
     wallWithOpenings(
@@ -448,20 +448,20 @@ export function createHouseWalls(): WallSegment[] {
         { from: 5.9, to: 7.0 }, // Bath 2 door
       ],
       WALL_HEIGHT,
-      0xf0f4f7,
+      0x6f8280,
     ),
   );
-  push(wallWithOpenings('bath_south', 'x', 9.6, 1.4, 8.8, [], WALL_HEIGHT, 0xf2efe9));
-  push(wallWithOpenings('bath_west', 'z', 1.4, 6.2, 9.6, [], WALL_HEIGHT, 0xf0f4f7));
-  push(wallWithOpenings('bath_east', 'z', 8.8, 6.2, 9.6, [], WALL_HEIGHT, 0xf0f4f7));
-  push(wallWithOpenings('bath_center_div', 'z', 5.1, 6.2, 9.6, [], WALL_HEIGHT, 0xeaf0f5));
+  push(wallWithOpenings('bath_south', 'x', 9.6, 1.4, 8.8, [], WALL_HEIGHT, 0xe7cfa0));
+  push(wallWithOpenings('bath_west', 'z', 1.4, 6.2, 9.6, [], WALL_HEIGHT, 0x6f8280));
+  push(wallWithOpenings('bath_east', 'z', 8.8, 6.2, 9.6, [], WALL_HEIGHT, 0x6f8280));
+  push(wallWithOpenings('bath_center_div', 'z', 5.1, 6.2, 9.6, [], WALL_HEIGHT, 0x6c7f7d));
 
-  // 11. ELEVATOR ENTRANCE & GYM EAST WALL
-  push(wallWithOpenings('elev_north', 'x', 5.4, 11.6, 16.4, [], WALL_HEIGHT, 0xe7ebf0, true));
-  push(wallWithOpenings('elev_east', 'z', 16.4, 5.4, 19.2, [], WALL_HEIGHT, 0xe9ecf0, true));
-  // Two flanking portal wing-walls framing the Elevator Entrance vestibule (exact blueprint match)
-  push(wallWithOpenings('elev_portal_left', 'x', 9.6, 11.6, 12.6, [], WALL_HEIGHT, 0xe7ebf0));
-  push(wallWithOpenings('elev_portal_right', 'x', 9.6, 15.4, 16.4, [], WALL_HEIGHT, 0xe7ebf0));
+  // 11. ELEVATOR ENTRANCE (Warm Wood & Golden-Yellow Portal matching video 00:15–00:16!) & GYM EAST WALL
+  push(wallWithOpenings('elev_north', 'x', 5.4, 11.6, 16.4, [], WALL_HEIGHT, 0x9c6e3b, true));
+  push(wallWithOpenings('elev_east', 'z', 16.4, 5.4, 19.2, [], WALL_HEIGHT, 0x2250bf, true));
+  // Two flanking golden-yellow portal wing-walls framing the Elevator Entrance vestibule
+  push(wallWithOpenings('elev_portal_left', 'x', 9.6, 11.6, 12.6, [], WALL_HEIGHT, 0xe6a818));
+  push(wallWithOpenings('elev_portal_right', 'x', 9.6, 15.4, 16.4, [], WALL_HEIGHT, 0xe6a818));
 
   // 12. CONFESSION ROOM (Dramatic Crimson Red South Wall & Dark Studio Backdrop!)
   push(wallWithOpenings('confession_south', 'x', -11.4, 0.6, 11.4, [], WALL_HEIGHT, 0x8e1219, true));
@@ -592,7 +592,7 @@ export const DOORS: DoorDef[] = [
     angle: Math.PI / 2,
     kind: 'sliding_double',
     lockGroup: 'exterior',
-    color: 0x3b4854,
+    color: 0x9cd8d8, // Pastel mint/aqua double doors matching video 00:10 & 00:28!
   },
   {
     id: 'door_sauna',
@@ -618,7 +618,7 @@ export const DOORS: DoorDef[] = [
     kind: 'hinged',
     swingDir: 1,
     lockGroup: 'bathroom',
-    color: 0xe6edf2,
+    color: 0x8ea3a1,
   },
   {
     id: 'door_bath2',
@@ -631,7 +631,7 @@ export const DOORS: DoorDef[] = [
     kind: 'hinged',
     swingDir: 1,
     lockGroup: 'bathroom',
-    color: 0xe6edf2,
+    color: 0x8ea3a1,
   },
 ];
 

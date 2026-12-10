@@ -259,7 +259,7 @@ export default function App() {
   const litCount = ROOMS.filter((r) => systems.masterPower && systems.lights[r.id]?.on).length;
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-[#0b0e13]">
+    <div className="relative w-full h-[100dvh] overflow-hidden bg-[#0b0e13]">
       {/* Isolated WebGL Viewport Container */}
       <div
         ref={mountRef}

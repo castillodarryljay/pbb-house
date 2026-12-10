@@ -7,6 +7,7 @@ import {
   Cctv,
   ChevronDown,
   ChevronUp,
+  Gamepad2,
   Hand,
   Map as MapIcon,
   Pause,
@@ -29,6 +30,25 @@ interface HudOverlayProps {
   onJump: () => void;
 }
 
+interface ViewportProfile {
+  isTouch: boolean;
+  isCompactWidth: boolean;
+  isShortLandscape: boolean;
+}
+
+function readViewportProfile(): ViewportProfile {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const isTouch =
+    window.matchMedia('(pointer: coarse)').matches ||
+    navigator.maxTouchPoints > 0;
+  return {
+    isTouch,
+    isCompactWidth: w < 768,
+    isShortLandscape: h < 500 && w > h,
+  };
+}
+
 export const HudOverlay: React.FC<HudOverlayProps> = ({
   telemetry,
   systems,
@@ -41,6 +61,20 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onJump,
 }) => {
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [vp, setVp] = useState<ViewportProfile>(readViewportProfile);
+  const [touchPadOverride, setTouchPadOverride] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    const syncViewport = () => setVp(readViewportProfile());
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', syncViewport);
+    window.visualViewport?.addEventListener('resize', syncViewport);
+    return () => {
+      window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('orientationchange', syncViewport);
+      window.visualViewport?.removeEventListener('resize', syncViewport);
+    };
+  }, []);
 
   // Ensure virtual movement resets if HUD unmounts while a touch button is held
   useEffect(() => {
@@ -50,6 +84,12 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   }, [onVirtualMove]);
 
   const stopMove = () => onVirtualMove(0, 0);
+
+  // Show touch controls automatically on touch devices, portrait phones, and short landscape phones
+  const showTouchControls =
+    touchPadOverride !== null
+      ? touchPadOverride
+      : vp.isTouch || vp.isCompactWidth || vp.isShortLandscape;
 
   // Convert world (x,z) to minimap SVG viewBox [0..140, 0..190]
   const mapX = (x: number) => ((x - -17) / (17.5 - -17)) * 130 + 5;
@@ -63,7 +103,13 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   return (
     <div className="fixed inset-0 z-20 pointer-events-none select-none">
       {/* Top-Left Perimeter Cluster: Current Room + Architectural Minimap */}
-      <div className="absolute top-3 left-3 sm:top-4 sm:left-4 flex items-start gap-2 sm:gap-3 pointer-events-auto">
+      <div
+        className="absolute flex items-start gap-2 sm:gap-3 pointer-events-auto"
+        style={{
+          top: 'max(0.625rem, env(safe-area-inset-top))',
+          left: 'max(0.625rem, env(safe-area-inset-left))',
+        }}
+      >
         <button
           type="button"
           onClick={(e) => {
@@ -75,7 +121,11 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         >
           <svg
             viewBox="0 0 140 190"
-            className="w-[62px] h-[84px] sm:w-[82px] sm:h-[112px] block"
+            className={
+              vp.isShortLandscape
+                ? 'w-[44px] h-[60px] block'
+                : 'w-[58px] h-[78px] sm:w-[82px] sm:h-[112px] block'
+            }
             aria-hidden="true"
           >
             <rect width="140" height="190" fill="#0b1830" rx="2" />
@@ -117,9 +167,15 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           </svg>
         </button>
 
-        <div className="bg-[#0c121d]/90 border border-[#334155]/85 rounded-md px-2.5 py-2 sm:px-3.5 sm:py-2.5 min-w-[132px] sm:min-w-[172px] max-w-[180px] sm:max-w-none">
+        <div
+          className={`bg-[#0c121d]/90 border border-[#334155]/85 rounded-md ${
+            vp.isShortLandscape
+              ? 'px-2.5 py-1.5 min-w-[140px] max-w-[220px]'
+              : 'px-2.5 py-2 sm:px-3.5 sm:py-2.5 min-w-[128px] sm:min-w-[172px] max-w-[178px] sm:max-w-none'
+          }`}
+        >
           <div className="text-[10px] sm:text-[11px] font-mono-tech uppercase tracking-wider text-[#94a3b8]">
-            Current Zone
+            PBB House Zone
           </div>
           <div
             data-testid="current-room-name"
@@ -127,14 +183,38 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           >
             {telemetry.roomName}
           </div>
-          <div className="text-[11px] sm:text-xs text-[#94a3b8] mt-1 font-mono-tech truncate">
+          <div className="text-[10px] sm:text-xs text-[#94a3b8] mt-0.5 sm:mt-1 font-mono-tech truncate">
             Lights {activeLightCount}/{ROOMS.length} · {systems.activePreset}
           </div>
         </div>
       </div>
 
       {/* Top-Right Compact Utility Icons */}
-      <div className="absolute top-3 right-3 sm:top-4 sm:right-4 flex items-center gap-2 pointer-events-auto">
+      <div
+        className="absolute flex items-center gap-1.5 sm:gap-2 pointer-events-auto"
+        style={{
+          top: 'max(0.625rem, env(safe-area-inset-top))',
+          right: 'max(0.625rem, env(safe-area-inset-right))',
+        }}
+      >
+        <button
+          type="button"
+          tabIndex={-1}
+          onClick={(e) => {
+            e.currentTarget.blur();
+            setTouchPadOverride(!showTouchControls);
+          }}
+          aria-label={showTouchControls ? 'Hide on-screen touch pad' : 'Show on-screen touch pad'}
+          title={showTouchControls ? 'Hide touch controls' : 'Show touch controls'}
+          className={`w-9 h-9 sm:w-10 sm:h-10 rounded-md border flex items-center justify-center transition-colors cursor-pointer ${
+            showTouchControls
+              ? 'bg-[#17304d]/95 border-[#38bdf8] text-[#38bdf8]'
+              : 'bg-[#0c121d]/90 border-[#334155]/90 text-[#e2e8f0] hover:border-[#38bdf8] hover:text-white'
+          }`}
+        >
+          <Gamepad2 className="w-4 h-4" />
+        </button>
+
         <button
           type="button"
           tabIndex={-1}
@@ -143,7 +223,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             onToggleAudio();
           }}
           aria-label={systems.ambientAudio ? 'Mute audio' : 'Unmute audio'}
-          className="w-10 h-10 rounded-md bg-[#0c121d]/90 border border-[#334155]/90 flex items-center justify-center text-[#e2e8f0] hover:border-[#38bdf8] hover:text-white transition-colors cursor-pointer"
+          className="w-9 h-9 sm:w-10 sm:h-10 rounded-md bg-[#0c121d]/90 border border-[#334155]/90 flex items-center justify-center text-[#e2e8f0] hover:border-[#38bdf8] hover:text-white transition-colors cursor-pointer"
         >
           {systems.ambientAudio ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-[#f87171]" />}
         </button>
@@ -156,7 +236,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             onPause();
           }}
           aria-label="Pause walkthrough"
-          className="w-10 h-10 rounded-md bg-[#0c121d]/90 border border-[#334155]/90 flex items-center justify-center text-[#e2e8f0] hover:border-[#38bdf8] hover:text-white transition-colors cursor-pointer"
+          className="w-9 h-9 sm:w-10 sm:h-10 rounded-md bg-[#0c121d]/90 border border-[#334155]/90 flex items-center justify-center text-[#e2e8f0] hover:border-[#38bdf8] hover:text-white transition-colors cursor-pointer"
         >
           <Pause className="w-4 h-4" />
         </button>
@@ -173,7 +253,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         />
 
         {telemetry.holdingPropLabel ? (
-          <div className="mt-5 px-3.5 py-1.5 rounded bg-[#0c121d]/92 border border-[#38bdf8]/70 text-xs text-[#f8fafc] font-medium whitespace-nowrap">
+          <div className="mt-4 px-3 py-1.5 rounded bg-[#0c121d]/92 border border-[#38bdf8]/70 text-xs text-[#f8fafc] font-medium whitespace-nowrap">
             Holding {telemetry.holdingPropLabel} · [F] Throw · [E] Drop
           </div>
         ) : telemetry.interactPrompt ? (
@@ -183,7 +263,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               e.currentTarget.blur();
               onInteractClick();
             }}
-            className="mt-5 px-3.5 py-1.5 rounded bg-[#0c121d]/94 border border-[#38bdf8] text-xs text-[#f8fafc] font-medium whitespace-nowrap pointer-events-auto cursor-pointer"
+            className="mt-4 px-3 py-1.5 rounded bg-[#0c121d]/94 border border-[#38bdf8] text-xs text-[#f8fafc] font-medium whitespace-nowrap pointer-events-auto cursor-pointer"
           >
             <span className="font-mono-tech text-[#38bdf8] mr-1.5">[E]</span>
             {telemetry.interactPrompt.label} · {telemetry.interactPrompt.actionHint}
@@ -195,111 +275,156 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       {toastMessage && (
         <div
           role="status"
-          className="absolute top-20 left-1/2 -translate-x-1/2 px-4 py-2 rounded-md bg-[#0f172a]/95 border border-[#38bdf8]/60 text-xs text-[#f1f5f9] font-medium"
+          className="absolute left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-md bg-[#0f172a]/95 border border-[#38bdf8]/60 text-xs text-[#f1f5f9] font-medium max-w-[90vw] truncate"
+          style={{
+            top: vp.isShortLandscape
+              ? 'max(0.75rem, env(safe-area-inset-top))'
+              : 'max(4.75rem, calc(env(safe-area-inset-top) + 4rem))',
+          }}
         >
           {toastMessage}
         </div>
       )}
 
-      {/* Mobile / Android APK Touch Controls (visible on narrow/touch viewports) */}
-      <div className="md:hidden absolute bottom-24 left-3 pointer-events-auto">
-        <div
-          aria-label="Touch movement pad"
-          className="grid grid-cols-3 gap-1.5 w-[138px] touch-none"
-        >
-          <div />
-          <button
-            type="button"
-            aria-label="Walk forward"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onVirtualMove(1, 0);
+      {/* Adaptive Touch Movement Pad & Action Controls (Portrait, Short Landscape, Tablet & Toggleable Desktop) */}
+      {showTouchControls && (
+        <>
+          <div
+            className="absolute pointer-events-auto"
+            style={{
+              left: 'max(0.75rem, env(safe-area-inset-left))',
+              bottom: vp.isShortLandscape
+                ? 'max(0.75rem, env(safe-area-inset-bottom))'
+                : 'calc(max(0.75rem, env(safe-area-inset-bottom)) + 5.25rem)',
             }}
-            onPointerUp={stopMove}
-            onPointerLeave={stopMove}
-            onPointerCancel={stopMove}
-            className="h-11 rounded-md bg-[#0c121d]/88 border border-[#334155] active:bg-[#1e3a5f] active:border-[#38bdf8] flex items-center justify-center text-[#f8fafc]"
           >
-            <ArrowUp className="w-5 h-5" />
-          </button>
-          <div />
-          <button
-            type="button"
-            aria-label="Strafe left"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onVirtualMove(0, -1);
-            }}
-            onPointerUp={stopMove}
-            onPointerLeave={stopMove}
-            onPointerCancel={stopMove}
-            className="h-11 rounded-md bg-[#0c121d]/88 border border-[#334155] active:bg-[#1e3a5f] active:border-[#38bdf8] flex items-center justify-center text-[#f8fafc]"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <button
-            type="button"
-            aria-label="Walk backward"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onVirtualMove(-1, 0);
-            }}
-            onPointerUp={stopMove}
-            onPointerLeave={stopMove}
-            onPointerCancel={stopMove}
-            className="h-11 rounded-md bg-[#0c121d]/88 border border-[#334155] active:bg-[#1e3a5f] active:border-[#38bdf8] flex items-center justify-center text-[#f8fafc]"
-          >
-            <ArrowDown className="w-5 h-5" />
-          </button>
-          <button
-            type="button"
-            aria-label="Strafe right"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onVirtualMove(0, 1);
-            }}
-            onPointerUp={stopMove}
-            onPointerLeave={stopMove}
-            onPointerCancel={stopMove}
-            className="h-11 rounded-md bg-[#0c121d]/88 border border-[#334155] active:bg-[#1e3a5f] active:border-[#38bdf8] flex items-center justify-center text-[#f8fafc]"
-          >
-            <ArrowRight className="w-5 h-5" />
-          </button>
-        </div>
-      </div>
+            <div
+              aria-label="Touch movement pad"
+              data-testid="touch-dpad"
+              className={`grid grid-cols-3 gap-1.5 touch-none ${
+                vp.isShortLandscape ? 'w-[114px]' : 'w-[136px]'
+              }`}
+            >
+              <div />
+              <button
+                type="button"
+                aria-label="Walk forward"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onVirtualMove(1, 0);
+                }}
+                onPointerUp={stopMove}
+                onPointerLeave={stopMove}
+                onPointerCancel={stopMove}
+                className={`${
+                  vp.isShortLandscape ? 'h-9' : 'h-11'
+                } rounded-md bg-[#0c121d]/88 border border-[#334155] active:bg-[#1e3a5f] active:border-[#38bdf8] flex items-center justify-center text-[#f8fafc]`}
+              >
+                <ArrowUp className="w-4 h-4 sm:w-5 sm:h-5" />
+              </button>
+              <div />
+              <button
+                type="button"
+                aria-label="Strafe left"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onVirtualMove(0, -1);
+                }}
+                onPointerUp={stopMove}
+                onPointerLeave={stopMove}
+                onPointerCancel={stopMove}
+                className={`${
+                  vp.isShortLandscape ? 'h-9' : 'h-11'
+                } rounded-md bg-[#0c121d]/88 border border-[#334155] active:bg-[#1e3a5f] active:border-[#38bdf8] flex items-center justify-center text-[#f8fafc]`}
+              >
+                <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Walk backward"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onVirtualMove(-1, 0);
+                }}
+                onPointerUp={stopMove}
+                onPointerLeave={stopMove}
+                onPointerCancel={stopMove}
+                className={`${
+                  vp.isShortLandscape ? 'h-9' : 'h-11'
+                } rounded-md bg-[#0c121d]/88 border border-[#334155] active:bg-[#1e3a5f] active:border-[#38bdf8] flex items-center justify-center text-[#f8fafc]`}
+              >
+                <ArrowDown className="w-4 h-4 sm:w-5 sm:h-5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Strafe right"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onVirtualMove(0, 1);
+                }}
+                onPointerUp={stopMove}
+                onPointerLeave={stopMove}
+                onPointerCancel={stopMove}
+                className={`${
+                  vp.isShortLandscape ? 'h-9' : 'h-11'
+                } rounded-md bg-[#0c121d]/88 border border-[#334155] active:bg-[#1e3a5f] active:border-[#38bdf8] flex items-center justify-center text-[#f8fafc]`}
+              >
+                <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5" />
+              </button>
+            </div>
+          </div>
 
-      <div className="md:hidden absolute bottom-24 right-3 flex flex-col gap-2 pointer-events-auto">
-        <button
-          type="button"
-          onClick={(e) => {
-            e.currentTarget.blur();
-            onInteractClick();
-          }}
-          aria-label="Interact with object"
-          className={`px-3.5 h-11 rounded-md border text-xs font-semibold flex items-center justify-center gap-1.5 ${
-            telemetry.interactPrompt || telemetry.holdingPropLabel
-              ? 'bg-[#0ea5e9] border-[#7dd3fc] text-[#08101c]'
-              : 'bg-[#0c121d]/88 border-[#334155] text-[#cbd5e1]'
-          }`}
-        >
-          <Hand className="w-4 h-4" />
-          <span>Use</span>
-        </button>
-        <button
-          type="button"
-          onPointerDown={(e) => {
-            e.preventDefault();
-            onJump();
-          }}
-          aria-label="Jump"
-          className="px-3.5 h-11 rounded-md bg-[#0c121d]/88 border border-[#334155] active:bg-[#1e3a5f] active:border-[#38bdf8] text-[#f8fafc] text-xs font-semibold"
-        >
-          Jump
-        </button>
-      </div>
+          <div
+            className="absolute flex flex-col gap-1.5 sm:gap-2 pointer-events-auto"
+            style={{
+              right: 'max(0.75rem, env(safe-area-inset-right))',
+              bottom: vp.isShortLandscape
+                ? 'max(0.75rem, env(safe-area-inset-bottom))'
+                : 'calc(max(0.75rem, env(safe-area-inset-bottom)) + 5.25rem)',
+            }}
+          >
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onInteractClick();
+              }}
+              aria-label="Interact with object"
+              className={`${
+                vp.isShortLandscape ? 'px-3 h-9' : 'px-3.5 h-11'
+              } rounded-md border text-xs font-semibold flex items-center justify-center gap-1.5 ${
+                telemetry.interactPrompt || telemetry.holdingPropLabel
+                  ? 'bg-[#0ea5e9] border-[#7dd3fc] text-[#08101c]'
+                  : 'bg-[#0c121d]/88 border-[#334155] text-[#cbd5e1]'
+              }`}
+            >
+              <Hand className="w-4 h-4" />
+              <span>Use</span>
+            </button>
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onJump();
+              }}
+              aria-label="Jump"
+              className={`${
+                vp.isShortLandscape ? 'px-3 h-9' : 'px-3.5 h-11'
+              } rounded-md bg-[#0c121d]/88 border border-[#334155] active:bg-[#1e3a5f] active:border-[#38bdf8] text-[#f8fafc] text-xs font-semibold`}
+            >
+              Jump
+            </button>
+          </div>
+        </>
+      )}
 
       {/* Collapsible Unified Bottom Control Dock */}
-      <div className="absolute bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 max-w-[calc(100vw-16px)] flex flex-col items-center pointer-events-auto">
+      <div
+        className="absolute left-1/2 -translate-x-1/2 max-w-[calc(100vw-16px)] flex flex-col items-center pointer-events-auto"
+        style={{
+          bottom: 'max(0.5rem, env(safe-area-inset-bottom))',
+        }}
+      >
         <button
           type="button"
           tabIndex={-1}
@@ -308,23 +433,23 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             setDockCollapsed((v) => !v);
           }}
           aria-label={dockCollapsed ? 'Show controls dock' : 'Hide controls dock'}
-          className="mb-1.5 px-3 py-1 rounded-t bg-[#0c121d]/90 border border-[#334155]/90 text-[11px] font-mono-tech text-[#cbd5e1] hover:text-white flex items-center gap-1 cursor-pointer"
+          className="mb-1 px-2.5 py-0.5 sm:py-1 rounded-t bg-[#0c121d]/90 border border-[#334155]/90 text-[10px] sm:text-[11px] font-mono-tech text-[#cbd5e1] hover:text-white flex items-center gap-1 cursor-pointer"
         >
           {dockCollapsed ? (
             <>
-              <ChevronUp className="w-3.5 h-3.5" />
+              <ChevronUp className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
               <span>Show Controls</span>
             </>
           ) : (
             <>
-              <ChevronDown className="w-3.5 h-3.5" />
+              <ChevronDown className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
               <span>Hide Controls</span>
             </>
           )}
         </button>
 
         {!dockCollapsed && (
-          <div className="flex items-center gap-1.5 p-1.5 rounded-lg bg-[#0c121d]/94 border border-[#334155]/95 shadow-lg">
+          <div className="flex items-center gap-1 sm:gap-1.5 p-1 sm:p-1.5 rounded-lg bg-[#0c121d]/94 border border-[#334155]/95 shadow-lg">
             <button
               type="button"
               tabIndex={-1}
@@ -332,12 +457,16 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 e.currentTarget.blur();
                 onOpenPanel('control_room');
               }}
-              className="px-2.5 sm:px-3.5 py-2 rounded-md bg-[#162236] hover:bg-[#1e3250] text-[#f8fafc] text-xs font-medium flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md bg-[#162236] hover:bg-[#1e3250] text-[#f8fafc] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <SlidersHorizontal className="w-3.5 h-3.5 text-[#38bdf8]" />
-              <span className="hidden sm:inline">Control Room</span>
-              <span className="sm:hidden">Controls</span>
-              <span className="hidden sm:inline font-mono-tech text-[10px] text-[#94a3b8]">[L]</span>
+              <span className={vp.isShortLandscape ? 'inline' : 'hidden sm:inline'}>
+                {vp.isShortLandscape ? 'Controls' : 'Control Room'}
+              </span>
+              {!vp.isShortLandscape && <span className="sm:hidden">Controls</span>}
+              {!vp.isShortLandscape && (
+                <span className="hidden md:inline font-mono-tech text-[10px] text-[#94a3b8]">[L]</span>
+              )}
             </button>
 
             <button
@@ -347,12 +476,16 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 e.currentTarget.blur();
                 onOpenPanel('cctv');
               }}
-              className="px-2.5 sm:px-3.5 py-2 rounded-md bg-[#162236] hover:bg-[#1e3250] text-[#f8fafc] text-xs font-medium flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md bg-[#162236] hover:bg-[#1e3250] text-[#f8fafc] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Cctv className="w-3.5 h-3.5 text-[#22c55e]" />
-              <span className="hidden sm:inline">CCTV Cameras (14)</span>
-              <span className="sm:hidden">CCTV (14)</span>
-              <span className="hidden sm:inline font-mono-tech text-[10px] text-[#94a3b8]">[C]</span>
+              <span className={vp.isShortLandscape ? 'inline' : 'hidden sm:inline'}>
+                {vp.isShortLandscape ? 'CCTV (14)' : 'CCTV Cameras (14)'}
+              </span>
+              {!vp.isShortLandscape && <span className="sm:hidden">CCTV (14)</span>}
+              {!vp.isShortLandscape && (
+                <span className="hidden md:inline font-mono-tech text-[10px] text-[#94a3b8]">[C]</span>
+              )}
             </button>
 
             <button
@@ -362,12 +495,16 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 e.currentTarget.blur();
                 onOpenPanel('blueprint');
               }}
-              className="px-2.5 sm:px-3.5 py-2 rounded-md bg-[#162236] hover:bg-[#1e3250] text-[#f8fafc] text-xs font-medium flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md bg-[#162236] hover:bg-[#1e3250] text-[#f8fafc] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <MapIcon className="w-3.5 h-3.5 text-[#facc15]" />
-              <span className="hidden sm:inline">Blueprint Map</span>
-              <span className="sm:hidden">Map</span>
-              <span className="hidden sm:inline font-mono-tech text-[10px] text-[#94a3b8]">[M]</span>
+              <span className={vp.isShortLandscape ? 'inline' : 'hidden sm:inline'}>
+                {vp.isShortLandscape ? 'Map' : 'Blueprint Map'}
+              </span>
+              {!vp.isShortLandscape && <span className="sm:hidden">Map</span>}
+              {!vp.isShortLandscape && (
+                <span className="hidden md:inline font-mono-tech text-[10px] text-[#94a3b8]">[M]</span>
+              )}
             </button>
           </div>
         )}

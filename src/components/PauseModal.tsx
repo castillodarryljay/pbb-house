@@ -24,18 +24,27 @@ export const PauseModal: React.FC<PauseModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Walkthrough Paused"
-      className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#070a10]/80"
+      aria-label="PBB House Paused"
+      className="fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-4 bg-[#070a10]/80"
     >
-      <div className="w-full max-w-md rounded-lg bg-[#0d1420] border border-[#2d3b52] p-6 shadow-2xl">
-        <h2 className="font-display text-2xl font-semibold text-[#f8fafc]">
-          Walkthrough Paused
-        </h2>
-        <p className="text-sm text-[#94a3b8] mt-1">
-          Simulation paused. Resume exploring or jump back to the Living Area.
-        </p>
+      <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto house-scroll rounded-lg bg-[#0d1420] border border-[#2d3b52] p-5 sm:p-6 shadow-2xl">
+        <div className="flex items-center gap-3">
+          <img
+            src="/assets/aistudio/Pinoy_Big_Brother_eye__2025_.svg_e8903a32.png"
+            alt="PBB House Logo"
+            className="w-10 h-8 object-contain shrink-0"
+          />
+          <div>
+            <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#f8fafc] leading-tight">
+              PBB House Paused
+            </h2>
+            <p className="text-xs sm:text-sm text-[#94a3b8] mt-0.5">
+              Resume exploring or return to the Living Area.
+            </p>
+          </div>
+        </div>
 
-        <div className="grid grid-cols-2 gap-3 my-5">
+        <div className="grid grid-cols-2 gap-3 my-4 sm:my-5">
           <div className="p-3 rounded bg-[#121a28] border border-[#243247]">
             <div className="text-[11px] font-mono-tech uppercase text-[#94a3b8]">Zone</div>
             <div className="text-sm font-semibold text-[#f8fafc] mt-0.5 truncate">

@@ -636,11 +636,12 @@ export function buildHouseScene(
       }
     } else {
       const ceilGeo = trackGeo(new THREE.PlaneGeometry(w, d));
+      // Video 00:04–00:56: Exposed matte black studio ceilings across ALL open main rooms, laundry, corridor, storage, activity & confession!
       const useDarkCeiling =
-        room.id === 'control_room' ||
-        room.id === 'confession' ||
-        room.id === 'storage' ||
-        room.id === 'activity';
+        room.id !== 'girls_bedroom' &&
+        room.id !== 'boys_bedroom' &&
+        room.id !== 'elevator' &&
+        room.id !== 'sauna';
       const ceilMesh = new THREE.Mesh(
         ceilGeo,
         useDarkCeiling ? darkCeilingMat : ceilingMat,
@@ -655,32 +656,29 @@ export function buildHouseScene(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         emissive: new THREE.Color(room.defaultLightColor),
-        emissiveIntensity: 1.6,
-        roughness: 0.25,
+        emissiveIntensity: 1.65,
+        roughness: 0.22,
       }),
     );
     const fixtureMeshes: THREE.Mesh[] = [];
     const cols = w > 7 ? 2 : 1;
     const rows = d > 8 ? 3 : d > 5 ? 2 : 1;
-    const fixGeo = trackGeo(
-      new THREE.BoxGeometry(
-        room.id === 'corridor' ? 0.45 : Math.min(1.6, w * 0.24),
-        0.05,
-        room.id === 'corridor' ? 2.4 : Math.min(1.6, d * 0.22),
-      ),
-    );
+    const isMainStudioGrid =
+      room.id === 'living' ||
+      room.id === 'dining' ||
+      room.id === 'kitchen' ||
+      room.id === 'gym' ||
+      room.id === 'laundry';
+    const panelW = room.id === 'corridor' ? 0.52 : Math.min(1.85, w * 0.26);
+    const panelD = room.id === 'corridor' ? 2.2 : Math.min(1.65, d * 0.24);
+    const fixGeo = trackGeo(new THREE.BoxGeometry(panelW, 0.05, panelD));
+
     for (let ix = 0; ix < cols; ix++) {
       for (let iz = 0; iz < rows; iz++) {
         const fx = room.bounds.minX + ((ix + 0.5) / cols) * w;
         const fz = room.bounds.minZ + ((iz + 0.5) / rows) * d;
         const housing = new THREE.Mesh(
-          trackGeo(
-            new THREE.BoxGeometry(
-              (room.id === 'corridor' ? 0.55 : Math.min(1.75, w * 0.26)),
-              0.08,
-              (room.id === 'corridor' ? 2.5 : Math.min(1.75, d * 0.24)),
-            ),
-          ),
+          trackGeo(new THREE.BoxGeometry(panelW + 0.14, 0.08, panelD + 0.14)),
           darkMetalMat,
         );
         housing.position.set(fx, room.ceilingHeight - 0.04, fz);
@@ -690,6 +688,22 @@ export function buildHouseScene(
         panel.position.set(fx, room.ceilingHeight - 0.085, fz);
         root.add(panel);
         fixtureMeshes.push(panel);
+
+        // Signature PBB 3.0 hollow white glowing rectangular LED ceiling light tubes around panels!
+        if (isMainStudioGrid) {
+          const fw = Math.min(w / cols - 0.55, 3.6);
+          const fd = Math.min(d / rows - 0.55, 2.7);
+          const tubeY = room.ceilingHeight - 0.12;
+          const barN = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(fw, 0.045, 0.055)), fixtureMat);
+          barN.position.set(fx, tubeY, fz - fd * 0.5);
+          const barS = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(fw, 0.045, 0.055)), fixtureMat);
+          barS.position.set(fx, tubeY, fz + fd * 0.5);
+          const barW = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.055, 0.045, fd)), fixtureMat);
+          barW.position.set(fx - fw * 0.5, tubeY, fz);
+          const barE = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.055, 0.045, fd)), fixtureMat);
+          barE.position.set(fx + fw * 0.5, tubeY, fz);
+          root.add(barN, barS, barW, barE);
+        }
       }
     }
 
@@ -808,22 +822,26 @@ export function buildHouseScene(
     if (d.kind === 'sliding_double') {
       const halfW = d.width * 0.5 - 0.03;
       const leafGeo = trackGeo(new THREE.BoxGeometry(halfW, d.height - 0.04, 0.06));
-      const leftLeaf = new THREE.Mesh(leafGeo, d.id === 'door_external_den' ? glassMat : leafMat);
+      // Video 00:10 & 00:28: External Den double doors are pastel mint/aqua with tall vertical chrome handles!
+      const leftLeaf = new THREE.Mesh(leafGeo, leafMat);
       leftLeaf.position.set(halfW * 0.5 + 0.02, d.height * 0.5, 0);
       leftLeaf.castShadow = true;
 
-      const rightLeaf = new THREE.Mesh(leafGeo, d.id === 'door_external_den' ? glassMat : leafMat);
+      const rightLeaf = new THREE.Mesh(leafGeo, leafMat);
       rightLeaf.position.set(d.width - halfW * 0.5 - 0.02, d.height * 0.5, 0);
       rightLeaf.castShadow = true;
 
-      // Vertical frame trim on glass sliding doors
+      // Vertical chrome pull bars on both sides of sliding double doors
+      const handleLen = d.id === 'door_external_den' ? 1.05 : 0.48;
       for (const leaf of [leftLeaf, rightLeaf]) {
-        const handle = new THREE.Mesh(
-          trackGeo(new THREE.CylinderGeometry(0.015, 0.015, 0.45, 8)),
-          brushedSteelMat,
-        );
-        handle.position.set(leaf === leftLeaf ? halfW * 0.42 : -halfW * 0.42, 0, 0.05);
-        leaf.add(handle);
+        for (const side of [-1, 1]) {
+          const handle = new THREE.Mesh(
+            trackGeo(new THREE.CylinderGeometry(0.016, 0.016, handleLen, 8)),
+            brushedSteelMat,
+          );
+          handle.position.set(leaf === leftLeaf ? halfW * 0.42 : -halfW * 0.42, 0.02, side * 0.055);
+          leaf.add(handle);
+        }
         registerInteractable(leaf, {
           id: `interact_${d.id}`,
           label: d.label,
@@ -1007,140 +1025,238 @@ export function buildHouseScene(
     root.add(sign);
   }
 
-  // =========================================================================
-  // 5. LIVING AREA (Hero Spawn Vista — Iconic Modern L-Sofa, Rug, 85" TV)
-  // =========================================================================
-  // Architectural Feature Fluted Wood & Iconic Geometric House Mural on North Living Wall (behind L-Sofa)
-  const livingFeatureBacking = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(6.8, 2.9, 0.07)),
-    slatWoodMat,
+  // White/Cream Arched Portal Trim framing the Main Corridor entrance (video 00:19–00:20, 00:36!)
+  const corArchMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf1f4f6, roughness: 0.55 }));
+  const archW = 2.38;
+  const archH = 1.05;
+  const archShape = new THREE.Shape();
+  archShape.moveTo(-archW / 2, 0);
+  archShape.lineTo(-archW / 2, archH);
+  archShape.lineTo(archW / 2, archH);
+  archShape.lineTo(archW / 2, 0);
+  archShape.lineTo(archW / 2 - 0.14, 0);
+  archShape.absellipse(0, 0, archW / 2 - 0.14, 0.72, 0, Math.PI, false, 0);
+  archShape.lineTo(-archW / 2, 0);
+  const corArchGeo = trackGeo(
+    new THREE.ExtrudeGeometry(archShape, { depth: 0.24, bevelEnabled: false, curveSegments: 24 }),
   );
-  livingFeatureBacking.position.set(5.1, 1.65, 9.75);
-  root.add(livingFeatureBacking);
+  const corArchMesh = new THREE.Mesh(corArchGeo, corArchMat);
+  corArchMesh.position.set(-0.6, 2.35, 9.4);
+  root.add(corArchMesh);
+  for (const sx of [-1, 1]) {
+    const corJamb = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 2.35, 0.24)), corArchMat);
+    corJamb.position.set(-0.6 + sx * (archW / 2 - 0.07), 1.175, 9.52);
+    root.add(corJamb);
+  }
 
-  // Framed Vibrant Geometric Architectural Triptych (Yellow / Blue / Red house heritage palette)
-  const artPalette = [0xfacc15, 0x2563eb, 0xdc2626];
-  artPalette.forEach((col, i) => {
-    const ax = 3.15 + i * 1.95;
-    const frame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.42, 1.15, 0.06)), darkMetalMat);
-    frame.position.set(ax, 1.95, 9.81);
-    root.add(frame);
+  // =========================================================================
+  // 5. LIVING AREA (Exact PBB 3.0 Redesign: Lemon-Yellow L-Sofa, Lime Ottomans, Pegboard Giant PBB Eye Wall, Cobalt Grid & Hex Mirror!)
+  // =========================================================================
+  const pegboardMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: textures.pegboardColor,
+      roughness: 0.72,
+      metalness: 0.02,
+    }),
+  );
+  const blueGridMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: textures.blueGridWallColor,
+      roughness: 0.58,
+      metalness: 0.08,
+    }),
+  );
+  const yellowSofaMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xf2dd29, // Iconic vibrant lemon-yellow modular sofa (video 00:08–00:26!)
+      map: textures.fabricColor,
+      roughness: 0.82,
+      metalness: 0.0,
+    }),
+  );
+  const limeOttomanMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x7ec824, // Bright lime-green tufted ottomans (video 00:08, 00:13!)
+      map: textures.fabricColor,
+      roughness: 0.84,
+      metalness: 0.0,
+    }),
+  );
+  const turquoisePillowMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x16a39a, map: textures.fabricColor, roughness: 0.84 }),
+  );
+  const emeraldPillowMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x0f7a4b, map: textures.fabricColor, roughness: 0.82 }),
+  );
+  const brightWhitePillowMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xf7f7f5, map: textures.fabricColor, roughness: 0.86 }),
+  );
+  const orangeThrowMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xf05a1f, map: textures.fabricColor, roughness: 0.88 }),
+  );
+  const royalBlueSofaMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x1745a8, // Deep royal-blue velvet lounge sofa (video 00:04–00:06!)
+      map: textures.fabricColor,
+      roughness: 0.78,
+      metalness: 0.04,
+    }),
+  );
+  const hexMirrorGlassMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xd4e2ee, roughness: 0.04, metalness: 0.96 }),
+  );
 
-    const canvasMat = trackMat(
+  // A. North Feature Wall behind Yellow Sofa: Pale-Birch Perforated Pegboard + GIANT Glowing 2025 PBB Eye! (video 00:18–00:19)
+  const livingPegboardWall = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(7.2, 3.3, 0.08)),
+    pegboardMat,
+  );
+  livingPegboardWall.position.set(4.8, 1.65, 9.74);
+  root.add(livingPegboardWall);
+
+  // Giant glowing 2025 PBB Eye centerpiece mounted directly on the Pegboard Wall!
+  const livingEyeHalo = new THREE.Mesh(
+    trackGeo(new THREE.CircleGeometry(1.18, 32)),
+    trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0xf4f0e8,
-        roughness: 0.78,
+        color: 0xffffff,
+        emissive: 0xfff8dc,
+        emissiveIntensity: 0.65,
+        transparent: true,
+        opacity: 0.3,
       }),
-    );
-    const canvas = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.28, 1.02, 0.07)), canvasMat);
-    canvas.position.set(ax, 1.95, 9.82);
-    root.add(canvas);
-
-    if (i === 1) {
-      // Center frame displays the authentic 2025 PBB Eye PNG!
-      const eyeEmblem = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.06, 0.72)), pbbEyeMat);
-      eyeEmblem.position.set(ax, 1.95, 9.865);
-      root.add(eyeEmblem);
-    } else {
-      const motif = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(0.32, 0.32, 0.03, 24)),
-        trackMat(new THREE.MeshStandardMaterial({ color: col, roughness: 0.45 })),
-      );
-      motif.rotation.x = Math.PI / 2;
-      motif.position.set(ax, 1.95, 9.855);
-      root.add(motif);
-    }
-  });
-
-  // Textured Woven Area Rug (offset +0.022m above floor so zero Z-fighting)
-  const livingRug = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(7.2, 0.022, 5.4)),
-    trackMat(new THREE.MeshStandardMaterial({ color: 0xc2b7a6, roughness: 0.94 })),
+    ),
   );
-  livingRug.position.set(5.4, 0.022, 14.5);
+  livingEyeHalo.position.set(4.9, 1.85, 9.79);
+  const livingGiantEye = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.15, 2.02)), pbbEyeMat);
+  livingGiantEye.position.set(4.9, 1.85, 9.82);
+  root.add(livingEyeHalo, livingGiantEye);
+
+  // Cobalt-Blue Perforated Grid Accent Panel flanking east of the pegboard (video 00:24–00:25)
+  const livingBlueGridN = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 3.3, 0.08)), blueGridMat);
+  livingBlueGridN.position.set(9.7, 1.65, 9.74);
+  root.add(livingBlueGridN);
+
+  // Colorful Multi-Stripe Woven Area Rug under Yellow Sofa & Coffee Table (video 00:18, 00:25)
+  const stripedRugMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: textures.stripedRugColor,
+      roughness: 0.92,
+    }),
+  );
+  const livingRug = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(7.2, 0.022, 5.2)), stripedRugMat);
+  livingRug.position.set(5.4, 0.022, 14.35);
   livingRug.receiveShadow = true;
   root.add(livingRug);
 
-  // Iconic Huge L-Shaped Sectional Sofa (matching exact inverted-L blueprint silhouette!)
+  // B. Iconic Bright LEMON-YELLOW Curved L-Shaped Modular Sectional Sofa! (video 00:08–00:27)
   const sofaGroup = new THREE.Group();
-  // Horizontal segment (x: 1.4 to 9.1, z: 12.0)
-  const sofaBaseH = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(7.7, 0.16, 1.06)), walnutMat);
-  sofaBaseH.position.set(5.25, 0.12, 12.0);
+  const sofaBaseH = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(7.6, 0.14, 1.06)), darkMetalMat);
+  sofaBaseH.position.set(5.25, 0.09, 12.0);
   sofaGroup.add(sofaBaseH);
+
+  const pillowMats = [emeraldPillowMat, turquoisePillowMat, brightWhitePillowMat, orangeThrowMat];
   for (let i = 0; i < 7; i++) {
     const cx = 2.0 + i * 1.07;
-    const seat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.02, 0.22, 0.98)), creamFabricMat);
+    const seat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.04, 0.28, 1.0)), yellowSofaMat);
     seat.position.set(cx, 0.31, 12.04);
     seat.castShadow = true;
     seat.receiveShadow = true;
     sofaGroup.add(seat);
 
-    const back = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.02, 0.48, 0.22)), creamFabricMat);
-    back.position.set(cx, 0.62, 11.62);
+    const back = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.04, 0.54, 0.24)), yellowSofaMat);
+    back.position.set(cx, 0.64, 11.62);
     back.castShadow = true;
     sofaGroup.add(back);
 
-    if (i % 2 === 0) {
-      const cushion = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(0.42, 0.36, 0.14)),
-        i % 4 === 0 ? terracottaFabricMat : slateFabricMat,
-      );
-      cushion.position.set(cx + 0.15, 0.56, 11.82);
-      cushion.rotation.z = 0.12;
-      cushion.rotation.x = -0.18;
-      sofaGroup.add(cushion);
+    // Colorful emerald, turquoise, white round & orange pillows matching video 00:18 & 00:26!
+    const pMat = pillowMats[i % pillowMats.length];
+    if (i % 3 === 2) {
+      const roundPillow = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.13, 14)), pMat);
+      roundPillow.rotation.x = Math.PI / 2 - 0.2;
+      roundPillow.position.set(cx + 0.12, 0.6, 11.84);
+      sofaGroup.add(roundPillow);
+    } else {
+      const sqPillow = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.44, 0.4, 0.15)), pMat);
+      sqPillow.position.set(cx + (i % 2 === 0 ? -0.14 : 0.16), 0.62, 11.83);
+      sqPillow.rotation.z = i % 2 === 0 ? 0.1 : -0.12;
+      sqPillow.rotation.x = -0.18;
+      sofaGroup.add(sqPillow);
     }
   }
-  // Vertical left wing of L-sofa (x: 1.9, z: 12.6 to 15.5)
-  const sofaBaseV = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.06, 0.16, 3.0)), walnutMat);
-  sofaBaseV.position.set(1.9, 0.12, 14.0);
+  // Vertical left wing of Yellow L-Sofa + draped orange throw blanket on rounded corner!
+  const sofaBaseV = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.06, 0.14, 3.0)), darkMetalMat);
+  sofaBaseV.position.set(1.9, 0.09, 14.0);
   sofaGroup.add(sofaBaseV);
   for (let i = 0; i < 3; i++) {
     const cz = 13.05 + i * 0.98;
-    const seat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.98, 0.22, 0.94)), creamFabricMat);
+    const seat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.0, 0.28, 0.96)), yellowSofaMat);
     seat.position.set(1.94, 0.31, cz);
     seat.castShadow = true;
     sofaGroup.add(seat);
-    const back = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.22, 0.48, 0.94)), creamFabricMat);
-    back.position.set(1.52, 0.62, cz);
+    const back = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.54, 0.96)), yellowSofaMat);
+    back.position.set(1.52, 0.64, cz);
     sofaGroup.add(back);
+    const wingPillow = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.15, 0.38, 0.42)),
+      i === 1 ? turquoisePillowMat : brightWhitePillowMat,
+    );
+    wingPillow.position.set(1.74, 0.62, cz);
+    wingPillow.rotation.z = 0.18;
+    sofaGroup.add(wingPillow);
   }
+  // Draped vibrant coral-orange throw blanket over the rounded sofa corner (video 00:25!)
+  const sofaThrow = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.75, 0.62, 0.44)), orangeThrowMat);
+  sofaThrow.position.set(1.72, 0.52, 15.32);
+  sofaThrow.rotation.y = 0.25;
+  sofaGroup.add(sofaThrow);
   root.add(sofaGroup);
 
-  // Oval Modern Coffee Table (center of Living Area)
+  // Sleek Blond-Wood Modern Oval Coffee Table (center of Living Area, video 00:26)
   const coffeeTbl = new THREE.Group();
   coffeeTbl.position.set(5.6, 0, 14.35);
-  const tblTop = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.05, 1.05, 0.06, 24)), marbleMat);
-  tblTop.scale.set(1.05, 1, 0.64);
-  tblTop.position.y = 0.42;
+  const tblTop = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.12, 1.12, 0.055, 24)), oakWoodMat);
+  tblTop.scale.set(1.15, 1, 0.6);
+  tblTop.position.y = 0.41;
   tblTop.castShadow = true;
   tblTop.receiveShadow = true;
   coffeeTbl.add(tblTop);
-  const tblPedestal = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.42, 0.52, 0.39, 16)), walnutMat);
-  tblPedestal.position.y = 0.195;
-  coffeeTbl.add(tblPedestal);
-  // Ceramic bowl centerpiece
-  const bowl = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.14, 0.11, 14)), terracottaFabricMat);
-  bowl.position.set(-0.2, 0.5, 0.05);
+  for (const [lx, lz] of [
+    [-0.65, -0.28],
+    [0.65, -0.28],
+    [-0.65, 0.28],
+    [0.65, 0.28],
+  ]) {
+    const leg = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.035, 0.025, 0.39, 8)), oakWoodMat);
+    leg.position.set(lx, 0.195, lz);
+    coffeeTbl.add(leg);
+  }
+  const bowl = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.14, 0.11, 14)), orangeThrowMat);
+  bowl.position.set(-0.2, 0.49, 0.05);
   coffeeTbl.add(bowl);
   root.add(coffeeTbl);
 
-  // Two Plush Living Area Ottomans (matching the two bottom squares on the blueprint)
+  // C. Two Iconic Bright LIME-GREEN Tufted Ottomans (video 00:08 & 00:13!)
   for (const ox of [4.85, 6.25]) {
-    const otto = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.86, 0.38, 0.72)), terracottaFabricMat);
-    otto.position.set(ox, 0.21, 16.95);
-    otto.castShadow = true;
-    otto.receiveShadow = true;
-    root.add(otto);
+    const ottoGroup = new THREE.Group();
+    ottoGroup.position.set(ox, 0, 16.95);
+    const ottoBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.18, 0.42, 0.82)), limeOttomanMat);
+    ottoBody.position.y = 0.22;
+    ottoBody.castShadow = true;
+    ottoBody.receiveShadow = true;
+    ottoGroup.add(ottoBody);
+    // Subtle tufted cushion seam bands
+    for (const sx of [-0.32, 0.32]) {
+      const seam = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.02, 0.02, 0.82)), darkMetalMat);
+      seam.position.set(sx, 0.435, 0);
+      ottoGroup.add(seam);
+    }
+    root.add(ottoGroup);
   }
 
-  // Feature Fluted Wood TV Wall + Interactive 85" Big Brother Broadcast Screen on South Wall
-  const tvWallPanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.6, 3.0, 0.08)), slatWoodMat);
-  tvWallPanel.position.set(5.5, 1.6, 19.04);
-  root.add(tvWallPanel);
-
+  // D. South Living Wall: 85" Flatscreen TV, Cobalt-Blue Slatted/Grid Recessed Panel, Mint-Cream Striped Wall & Hexagonal Mirror (video 00:08–00:10!)
   const tvBezel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.85, 1.65, 0.09)), darkMetalMat);
-  tvBezel.position.set(5.5, 1.72, 18.96);
+  tvBezel.position.set(6.2, 1.78, 19.01);
   root.add(tvBezel);
 
   const tvMaterial = trackMat(
@@ -1154,7 +1270,7 @@ export function buildHouseScene(
     }),
   );
   const tvScreen = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(2.7, 1.52)), tvMaterial);
-  tvScreen.position.set(5.5, 1.72, 18.905);
+  tvScreen.position.set(6.2, 1.78, 18.955);
   tvScreen.rotation.y = Math.PI;
   registerInteractable(tvScreen, {
     id: 'sys_tv',
@@ -1165,63 +1281,163 @@ export function buildHouseScene(
   });
   root.add(tvScreen);
 
-  // Low floating media console beneath TV
-  const mediaConsole = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.2, 0.38, 0.48)), walnutMat);
-  mediaConsole.position.set(5.5, 0.45, 18.78);
-  mediaConsole.castShadow = true;
-  root.add(mediaConsole);
+  // Cobalt-blue recessed grid accent wall section next to TV (video 00:08–00:09!)
+  const southBlueGrid = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.8, 3.28, 0.08)), blueGridMat);
+  southBlueGrid.position.set(2.4, 1.64, 19.04);
+  root.add(southBlueGrid);
+  const southMirrorInset = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.1, 0.92, 0.06)), hexMirrorGlassMat);
+  southMirrorInset.position.set(2.4, 1.92, 18.98);
+  root.add(southMirrorInset);
+
+  // Mint-green & warm cream vertical striped wall transitioning into Dining (video 00:08–00:10!)
+  const mintStripeMat = trackMat(
+    new THREE.MeshStandardMaterial({ map: textures.mintStripeWallColor, roughness: 0.78 }),
+  );
+  const southMintWall = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(9.8, 3.3)), mintStripeMat);
+  southMintWall.position.set(-4.2, 1.65, 19.07);
+  southMintWall.rotation.y = Math.PI;
+  root.add(southMintWall);
+
+  // Signature Black-Framed Beveled Hexagonal Mirror on the Mint Striped Wall (video 00:09–00:10!)
+  const hexFrameS = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.75, 1.48, 0.07)), darkMetalMat);
+  hexFrameS.position.set(-1.3, 1.82, 19.03);
+  const hexGlassS = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.58, 1.32, 0.08)), hexMirrorGlassMat);
+  hexGlassS.position.set(-1.3, 1.82, 19.02);
+  root.add(hexFrameS, hexGlassS);
 
   // =========================================================================
-  // 6. DINING AREA (Exact Angled 12-Seat Dining Table + Linear Pendant!)
+  // 6. DINING AREA (Emerald-Green Spindle Chairs, Scalloped Fiesta Wall, Glowing Drink Fridge & Mint External Den Doors! Video 00:09–00:13, 00:26–00:28)
   // =========================================================================
+  const emeraldChairMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x117a52, roughness: 0.44, metalness: 0.06 }),
+  );
   const diningGroup = new THREE.Group();
   diningGroup.position.set(-5.1, 0, 16.2);
-  diningGroup.rotation.y = 0.56; // Diagonal orientation matching blueprint!
+  diningGroup.rotation.y = 0.56;
   root.add(diningGroup);
 
-  const diningTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.8, 0.09, 1.18)), oakWoodMat);
+  const diningTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.1, 0.085, 1.2)), oakWoodMat);
   diningTop.position.y = 0.78;
   diningTop.castShadow = true;
   diningTop.receiveShadow = true;
   diningGroup.add(diningTop);
 
-  for (const lx of [-1.25, 1.25]) {
-    const leg = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.16, 0.74, 0.85)), darkMetalMat);
+  for (const lx of [-1.4, 1.4]) {
+    const leg = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.74, 0.86)), emeraldChairMat);
     leg.position.set(lx, 0.37, 0);
     diningGroup.add(leg);
   }
-  // 10 Side chairs + 2 head chairs = 12 chairs matching blueprint
+  // 12 Iconic Emerald-Green Wooden Spindle-Back Dining Chairs (video 00:09–00:12!)
   for (let i = 0; i < 5; i++) {
-    const cx = -1.45 + i * 0.72;
-    const chairN = createDiningChair(oakWoodMat, creamFabricMat);
+    const cx = -1.55 + i * 0.77;
+    const chairN = createDiningChair(emeraldChairMat, emeraldChairMat);
     chairN.position.set(cx, 0, -0.82);
     diningGroup.add(chairN);
 
-    const chairS = createDiningChair(oakWoodMat, creamFabricMat);
+    const chairS = createDiningChair(emeraldChairMat, emeraldChairMat);
     chairS.position.set(cx, 0, 0.82);
     chairS.rotation.y = Math.PI;
     diningGroup.add(chairS);
   }
-  for (const endX of [-2.22, 2.22]) {
-    const headChair = createDiningChair(oakWoodMat, terracottaFabricMat);
+  for (const endX of [-2.35, 2.35]) {
+    const headChair = createDiningChair(emeraldChairMat, emeraldChairMat);
     headChair.position.set(endX, 0, 0);
     headChair.rotation.y = endX < 0 ? Math.PI / 2 : -Math.PI / 2;
     diningGroup.add(headChair);
   }
-  // Suspended architectural brass linear chandelier over the angled table
-  const chandelierBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.9, 0.06, 0.08)), brassMat);
-  chandelierBar.position.y = 2.38;
-  diningGroup.add(chandelierBar);
-  for (const rx of [-1.1, 1.1]) {
-    const rod = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.012, 0.012, 1.0, 6)), brassMat);
-    rod.position.set(rx, 2.88, 0);
-    diningGroup.add(rod);
+  // Yellow serving tray centerpiece on dining table (video 00:12)
+  const tableTray = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.45, 0.04, 0.36)), yellowSofaMat);
+  tableTray.position.set(0.35, 0.84, 0);
+  diningGroup.add(tableTray);
+
+  // Dining West Wall: Playful Scalloped Yellow & Sky-Blue Fiesta Valance Wall (video 00:09–00:10, 00:27!)
+  const fiestaMat = trackMat(
+    new THREE.MeshStandardMaterial({ map: textures.fiestaValanceColor, roughness: 0.78 }),
+  );
+  const diningFiestaS = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.2, 3.28)), fiestaMat);
+  diningFiestaS.position.set(-9.07, 1.64, 17.5);
+  diningFiestaS.rotation.y = Math.PI / 2;
+  root.add(diningFiestaS);
+  const diningFiestaHeader = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(2.1, 0.92)), fiestaMat);
+  diningFiestaHeader.position.set(-9.07, 2.9, 14.9);
+  diningFiestaHeader.rotation.y = Math.PI / 2;
+  root.add(diningFiestaHeader);
+
+  // Glowing Pink & Lime-Green Glass-Front Beverage Display Fridge + Stocked Colorful Pantry Shelf (video 00:09–00:10, 00:27!)
+  const drinkFridgeMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: textures.drinkFridgeColor,
+      emissive: 0xffffff,
+      emissiveMap: textures.drinkFridgeColor,
+      emissiveIntensity: 0.42,
+      roughness: 0.22,
+    }),
+  );
+  const bevFridge = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.76, 2.28, 1.38)), drinkFridgeMat);
+  bevFridge.position.set(-8.66, 1.14, 16.8);
+  bevFridge.castShadow = true;
+  root.add(bevFridge);
+
+  // Colorful stocked display rack in SW corner (video 00:10)
+  const snackShelf = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.62, 1.92, 1.25)), whiteCabinetMat);
+  snackShelf.position.set(-8.74, 0.96, 18.25);
+  root.add(snackShelf);
+  for (let r = 0; r < 4; r++) {
+    const strip = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.08, 0.22, 1.05)),
+      r % 2 === 0 ? orangeThrowMat : cyanCabinetMat,
+    );
+    strip.position.set(-8.42, 0.42 + r * 0.4, 18.25);
+    root.add(strip);
   }
 
   // =========================================================================
-  // 7. KITCHEN (North Cabinets, Cyan Pantry/Fridge Wall, Island + 4 Stools)
+  // 7. KITCHEN (Slatted Wood + Glowing Arched Yellow/Orange Niches, Concrete & Orange Island + 4 Emerald Stools! Video 00:10–00:12, 00:27, 00:36)
   // =========================================================================
-  // North main kitchen cabinetry + marble countertop
+  const amberArchMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xf6a821,
+      emissive: 0xffb732,
+      emissiveIntensity: 0.55,
+      roughness: 0.38,
+    }),
+  );
+  const kitchenOrangeMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xe66524, roughness: 0.45, metalness: 0.05 }),
+  );
+  const kitchenConcreteMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xd8dce0, roughness: 0.42, metalness: 0.06 }),
+  );
+
+  // North main kitchen wall: Warm slatted wood backdrop + 2 Glowing Arched Yellow/Orange Pantry Niches! (video 00:11, 00:36)
+  const kWallSlats = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.8, 3.3, 0.08)), slatWoodMat);
+  kWallSlats.position.set(-5.3, 1.65, 9.74);
+  root.add(kWallSlats);
+
+  for (const ax of [-6.35, -3.95]) {
+    const archPanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.75, 1.35, 0.14)), amberArchMat);
+    archPanel.position.set(ax, 1.78, 9.82);
+    const archTop = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.875, 0.875, 0.14, 18, 1, false, 0, Math.PI)), amberArchMat);
+    archTop.rotation.x = Math.PI / 2;
+    archTop.position.set(ax, 2.45, 9.82);
+    const archShelf = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.5, 0.06, 0.22)), whiteCabinetMat);
+    archShelf.position.set(ax, 1.55, 9.9);
+    root.add(archPanel, archTop, archShelf);
+  }
+
+  // Cobalt-Blue West Kitchen Accent Column with Circular PBB House Emblem (video 00:10 & 00:27!)
+  const kBlueCol = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 3.25, 2.8)), blueGridMat);
+  kBlueCol.position.set(-9.02, 1.65, 11.4);
+  root.add(kBlueCol);
+  const kEmblemDisc = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.58, 24)), brightWhitePillowMat);
+  kEmblemDisc.position.set(-8.93, 1.85, 11.4);
+  kEmblemDisc.rotation.y = Math.PI / 2;
+  const kEmblemEye = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.95, 0.62)), pbbEyeMat);
+  kEmblemEye.position.set(-8.91, 1.85, 11.4);
+  kEmblemEye.rotation.y = Math.PI / 2;
+  root.add(kEmblemDisc, kEmblemEye);
+
+  // North kitchen base cabinets + countertop + induction cooktop
   const kBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.4, 0.88, 0.7)), whiteCabinetMat);
   kBase.position.set(-5.6, 0.44, 10.05);
   kBase.castShadow = true;
@@ -1229,36 +1445,28 @@ export function buildHouseScene(
   const kTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.46, 0.06, 0.74)), marbleMat);
   kTop.position.set(-5.6, 0.91, 10.05);
   root.add(kTop);
-  // Induction cooktop + overhead stainless range hood
   const cooktop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.95, 0.03, 0.54)), darkMetalMat);
   cooktop.position.set(-6.8, 0.955, 10.05);
   root.add(cooktop);
-  const rangeHood = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.05, 0.55, 0.56)), brushedSteelMat);
-  rangeHood.position.set(-6.8, 2.38, 10.05);
-  root.add(rangeHood);
-  // Upper cabinets
-  const kUpper = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.4, 0.78, 0.4)), oakWoodMat);
-  kUpper.position.set(-4.3, 2.35, 9.9);
-  root.add(kUpper);
 
-  // West Kitchen Pantry & Double-Door Refrigerator (Cyan accented as shaded on blueprint!)
-  const fridge = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.84, 2.15, 1.15)), brushedSteelMat);
-  fridge.position.set(-8.62, 1.075, 11.45);
-  fridge.castShadow = true;
-  root.add(fridge);
-  const pantry = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.82, 2.35, 1.35)), cyanCabinetMat);
-  pantry.position.set(-8.62, 1.175, 12.82);
-  pantry.castShadow = true;
-  root.add(pantry);
-
-  // Kitchen Island with Integrated Sink, Interactive Faucet & 4 Round Bar Stools
-  const islandBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.0, 0.88, 0.96)), cyanCabinetMat);
-  islandBase.position.set(-4.45, 0.44, 11.65);
+  // Sleek Light-Grey Concrete Kitchen Island with Vibrant Orange Curved East Accent + Black Overhead Hood! (video 00:11 & 00:27!)
+  const islandBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.5, 0.88, 0.96)), kitchenConcreteMat);
+  islandBase.position.set(-4.7, 0.44, 11.65);
   islandBase.castShadow = true;
   root.add(islandBase);
-  const islandTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.12, 0.07, 1.12)), marbleMat);
+  const islandOrangeEnd = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.49, 0.49, 0.88, 18)),
+    kitchenOrangeMat,
+  );
+  islandOrangeEnd.position.set(-2.95, 0.44, 11.65);
+  root.add(islandOrangeEnd);
+  const islandTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.24, 0.07, 1.12)), marbleMat);
   islandTop.position.set(-4.45, 0.915, 11.65);
   root.add(islandTop);
+  // Black suspended canopy hood above kitchen island (video 00:27)
+  const islandHood = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 0.14, 0.78)), darkMetalMat);
+  islandHood.position.set(-4.5, 2.68, 11.65);
+  root.add(islandHood);
 
   // Sink basin + gooseneck faucet (interactive running water!)
   const sinkBasin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.75, 0.04, 0.5)), darkMetalMat);
@@ -1294,29 +1502,46 @@ export function buildHouseScene(
   faucetStream.visible = false;
   root.add(faucetStream);
 
-  // 4 Exact Bar Stools lined up on South side of Kitchen Island
+  // 4 Emerald-Green Bar Stools lined up on South side of Kitchen Island (video 00:11 & 00:27!)
   for (let i = 0; i < 4; i++) {
     const sx = -5.85 + i * 0.92;
     const stool = new THREE.Group();
     stool.position.set(sx, 0, 12.48);
-    const stem = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.035, 0.045, 0.66, 10)), darkMetalMat);
+    const stem = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.03, 0.04, 0.66, 10)), darkMetalMat);
     stem.position.y = 0.33;
     stool.add(stem);
-    const baseDisc = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.24, 0.04, 14)), brushedSteelMat);
+    const baseDisc = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.24, 0.04, 14)), darkMetalMat);
     baseDisc.position.y = 0.02;
     stool.add(baseDisc);
-    const seat = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.2, 0.08, 16)), oakWoodMat);
+    const seat = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.2, 0.08, 16)), emeraldChairMat);
     seat.position.y = 0.68;
     seat.castShadow = true;
     stool.add(seat);
+    const lowBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.36, 0.16, 0.05)), emeraldChairMat);
+    lowBack.position.set(0, 0.8, 0.18);
+    stool.add(lowBack);
     root.add(stool);
   }
 
   // =========================================================================
-  // 8. ELEVATOR ENTRANCE (Metallic Double Sliding Doors + Twin Potted Palms!)
+  // 8. ELEVATOR ENTRANCE (Brushed Steel Doors w/ Split Silver PBB Eye, Bold Golden-Yellow Curved Arch, Capiz Lattice Screens & Herringbone Rug! Video 00:00–00:04, 00:15–00:16)
   // =========================================================================
-  const elevFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.3, 2.55, 0.22)), brassMat);
-  elevFrame.position.set(14.0, 1.275, 5.56);
+  const elevGoldMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xe6a818, roughness: 0.46, metalness: 0.08 }),
+  );
+  const capizMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: textures.capizScreenColor,
+      emissive: 0xfff5db,
+      emissiveMap: textures.capizScreenColor,
+      emissiveIntensity: 0.18,
+      roughness: 0.42,
+    }),
+  );
+
+  // Warm wood vestibule cladding around the elevator doors
+  const elevFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.34, 2.58, 0.22)), brushedSteelMat);
+  elevFrame.position.set(14.0, 1.29, 5.56);
   root.add(elevFrame);
 
   const elevLeafGeo = trackGeo(new THREE.BoxGeometry(1.02, 2.42, 0.08));
@@ -1326,27 +1551,84 @@ export function buildHouseScene(
   elevatorRightDoor.position.set(14.52, 1.21, 5.66);
   root.add(elevatorLeftDoor, elevatorRightDoor);
 
+  // Iconic Silver/Metallic Embossed 2025 PBB Eye SPLIT across the Left and Right Elevator Doors (video 00:00–00:03, 00:16!)
+  const leftEyeGeo = trackGeo(new THREE.PlaneGeometry(0.84, 1.08));
+  const leftUv = leftEyeGeo.attributes.uv;
+  for (let i = 0; i < leftUv.count; i++) {
+    leftUv.setX(i, leftUv.getX(i) * 0.5);
+  }
+  leftUv.needsUpdate = true;
+
+  const rightEyeGeo = trackGeo(new THREE.PlaneGeometry(0.84, 1.08));
+  const rightUv = rightEyeGeo.attributes.uv;
+  for (let i = 0; i < rightUv.count; i++) {
+    rightUv.setX(i, 0.5 + rightUv.getX(i) * 0.5);
+  }
+  rightUv.needsUpdate = true;
+
+  const elevEyeMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xdbe4ef,
+      map: textures.pbbEyeTexture,
+      transparent: true,
+      alphaTest: 0.1,
+      roughness: 0.22,
+      metalness: 0.62,
+    }),
+  );
+
+  const elevEyeLeft = new THREE.Mesh(leftEyeGeo, elevEyeMat);
+  elevEyeLeft.position.set(0.09, 0.12, 0.048);
+  elevatorLeftDoor.add(elevEyeLeft);
+
+  const elevEyeRight = new THREE.Mesh(rightEyeGeo, elevEyeMat);
+  elevEyeRight.position.set(-0.09, 0.12, 0.048);
+  elevatorRightDoor.add(elevEyeRight);
+
   // Dark interior cab backdrop behind elevator doors
   const elevCabBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.15, 2.45, 0.12)), darkMetalMat);
   elevCabBack.position.set(14.0, 1.225, 5.48);
   root.add(elevCabBack);
 
-  // Illuminated floor display above elevator doors
-  const elevSignTex = makeSignTexture('FLOOR 01 — HOUSE ENTRANCE', '#111827', '#facc15');
-  disposables.push(elevSignTex);
-  const elevSign = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(1.6, 0.36)),
-    trackMat(
-      new THREE.MeshStandardMaterial({
-        map: elevSignTex,
-        emissive: 0xffffff,
-        emissiveMap: elevSignTex,
-        emissiveIntensity: 0.65,
-      }),
-    ),
+  // Bold Curved Golden-Yellow Archway & Ceiling Soffit Canopy over the Elevator Vestibule! (video 00:15–00:16!)
+  const elevCanopy = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(2.25, 2.25, 0.52, 24, 1, false, -Math.PI / 2, Math.PI)),
+    elevGoldMat,
   );
-  elevSign.position.set(14.0, 2.78, 5.68);
-  root.add(elevSign);
+  elevCanopy.position.set(14.0, 3.12, 8.95);
+  elevCanopy.rotation.y = Math.PI;
+  root.add(elevCanopy);
+
+  // Warm glowing recessed ceiling downlights embedded under the Golden-Yellow Elevator Arch
+  const elevPotMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xfff8dc,
+      emissive: 0xffd680,
+      emissiveIntensity: 2.2,
+      roughness: 0.2,
+    }),
+  );
+  for (const px of [12.95, 14.0, 15.05]) {
+    const pot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 12)), elevPotMat);
+    pot.position.set(px, 2.84, 9.25);
+    root.add(pot);
+  }
+
+  // Twin Traditional Filipino Capiz-Shell Wooden Lattice Screens flanking the Golden-Yellow Elevator Portal! (video 00:15–00:16!)
+  for (const sx of [12.1, 15.9]) {
+    const capizPanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.84, 2.65, 0.09)), capizMat);
+    capizPanel.position.set(sx, 1.38, 9.74);
+    root.add(capizPanel);
+  }
+
+  // Light-Grey Woven Geometric Herringbone Welcome Rug in front of Elevator Doors (video 00:04, 00:16!)
+  const elevRug = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(2.75, 0.02, 2.15)),
+    trackMat(new THREE.MeshStandardMaterial({ map: textures.herringboneRugColor, roughness: 0.92 })),
+  );
+  elevRug.position.set(14.0, 0.018, 7.6);
+  elevRug.receiveShadow = true;
+  root.add(elevRug);
 
   // Call Button Panel next to Elevator
   const callPanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.18, 0.36, 0.05)), brushedSteelMat);
@@ -1367,36 +1649,80 @@ export function buildHouseScene(
   });
   root.add(callPanel);
 
-  // Twin Potted Indoor Palms flanking the Elevator Entrance portal (exact match to blueprint!)
+  // Tall Lush Indoor Ficus / Palm Trees tucked beside the Elevator Vestibule (video 00:15–00:16!)
   const palmLeft = createPottedPalm(plantPotMat, soilMat, leafMat);
-  palmLeft.position.set(12.15, 0, 10.15);
+  palmLeft.position.set(12.35, 0, 6.45);
   const palmRight = createPottedPalm(plantPotMat, soilMat, leafMat);
-  palmRight.position.set(15.85, 0, 10.15);
+  palmRight.position.set(15.55, 0, 6.45);
   root.add(palmLeft, palmRight);
 
   // =========================================================================
-  // 9. GYM AREA (Bench, Table, Interactive Treadmill, Dumbbell Rack, Mirror)
+  // 9. GYM & ROYAL-BLUE LOUNGE AREA (Cobalt-Blue Grid Wall, Hexagonal Studio Mirror, Royal-Blue Velvet Sofa w/ Yellow/Teal Pillows & Striped Rug, Treadmill! Video 00:04–00:07, 00:23–00:25)
   // =========================================================================
-  // Lounge table & workout bench matching the blueprint rectangles
-  const gymTable = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.15, 0.42, 0.85)), walnutMat);
-  gymTable.position.set(13.8, 0.21, 12.15);
-  gymTable.castShadow = true;
-  root.add(gymTable);
+  // Cobalt-Blue Perforated Square-Grid Wall cladding along East & South Gym/Lounge Walls!
+  const gymBlueEast = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(9.4, 3.32)), blueGridMat);
+  gymBlueEast.position.set(16.26, 1.66, 14.4);
+  gymBlueEast.rotation.y = -Math.PI / 2;
+  const gymBlueSouth = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(6.0, 3.32)), blueGridMat);
+  gymBlueSouth.position.set(13.3, 1.66, 19.06);
+  gymBlueSouth.rotation.y = Math.PI;
+  root.add(gymBlueEast, gymBlueSouth);
 
-  const gymBench = new THREE.Group();
-  gymBench.position.set(13.8, 0, 14.3);
-  const benchPad = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.65, 0.14, 0.65)), charcoalFabricMat);
-  benchPad.position.y = 0.45;
-  benchPad.castShadow = true;
-  gymBench.add(benchPad);
-  for (const bx of [-0.68, 0.68]) {
-    const leg = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.42, 0.55)), darkMetalMat);
-    leg.position.set(bx, 0.21, 0);
-    gymBench.add(leg);
+  // Bold Black-Framed Angled Hexagonal One-Way Studio Mirror on East Cobalt-Blue Wall (video 00:04–00:06!)
+  const gymHexFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 1.5, 3.85)), darkMetalMat);
+  gymHexFrame.position.set(16.2, 1.85, 13.8);
+  const gymMirror = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.09, 1.34, 3.68)), hexMirrorGlassMat);
+  gymMirror.position.set(16.19, 1.85, 13.8);
+  root.add(gymHexFrame, gymMirror);
+
+  // Colorful Multi-Stripe Woven Rug + Royal-Blue Velvet 3-Seater Sofa with Yellow/Turquoise/White Pillows & Orange Throw! (video 00:04–00:06!)
+  const blueLoungeRug = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.4, 0.02, 4.1)), stripedRugMat);
+  blueLoungeRug.position.set(13.8, 0.018, 13.6);
+  blueLoungeRug.receiveShadow = true;
+  root.add(blueLoungeRug);
+
+  const blueSofa = new THREE.Group();
+  blueSofa.position.set(14.55, 0, 14.3);
+  blueSofa.rotation.y = -Math.PI / 2;
+  const bsBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.35, 0.34, 0.92)), royalBlueSofaMat);
+  bsBase.position.y = 0.22;
+  bsBase.castShadow = true;
+  blueSofa.add(bsBase);
+  const bsBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.35, 0.52, 0.24)), royalBlueSofaMat);
+  bsBack.position.set(0, 0.56, -0.36);
+  blueSofa.add(bsBack);
+  for (const ax of [-1.08, 1.08]) {
+    const bsArm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.22, 0.46, 0.92)), royalBlueSofaMat);
+    bsArm.position.set(ax, 0.44, 0);
+    blueSofa.add(bsArm);
   }
-  root.add(gymBench);
+  // Yellow, turquoise, white pillows & draped orange throw blanket on Royal-Blue Sofa (video 00:05–00:06!)
+  const bsPillows: Array<[number, THREE.Material]> = [
+    [-0.68, yellowSofaMat],
+    [-0.22, turquoisePillowMat],
+    [0.24, brightWhitePillowMat],
+    [0.68, yellowSofaMat],
+  ];
+  for (const [px, pMat] of bsPillows) {
+    const pil = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.36, 0.34, 0.14)), pMat);
+    pil.position.set(px, 0.54, -0.15);
+    pil.rotation.x = -0.16;
+    blueSofa.add(pil);
+  }
+  const bsThrow = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.46, 0.42, 0.42)), orangeThrowMat);
+  bsThrow.position.set(-0.85, 0.42, 0.22);
+  blueSofa.add(bsThrow);
+  root.add(blueSofa);
 
-  // Interactive Treadmill along South Wall
+  // Two Modern Sculpted Blond-Wood Coffee Tables in front of Royal-Blue Sofa (video 00:05–00:06)
+  const gymTable = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.48, 0.36, 0.42, 16)), oakWoodMat);
+  gymTable.position.set(13.45, 0.21, 12.15);
+  gymTable.castShadow = true;
+  const gymTable2 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.34, 0.26, 0.36, 16)), oakWoodMat);
+  gymTable2.position.set(14.2, 0.18, 12.35);
+  root.add(gymTable, gymTable2);
+
+  // Interactive Treadmill along South Wall (video 00:13!)
   const treadmill = new THREE.Group();
   treadmill.position.set(13.8, 0, 18.05);
   const tmDeck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.05, 0.18, 0.88)), darkMetalMat);
@@ -1437,7 +1763,7 @@ export function buildHouseScene(
   });
   root.add(treadmill);
 
-  // Multi-Tier Dumbbell Rack on East Wall + Wall Mirror
+  // Multi-Tier Dumbbell Rack on East Wall
   const rack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.86, 1.55)), darkMetalMat);
   rack.position.set(16.0, 0.43, 16.5);
   root.add(rack);
@@ -1448,16 +1774,51 @@ export function buildHouseScene(
     db.position.set(15.95, 0.92, dz);
     root.add(db);
   }
-  const gymMirror = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.04, 2.2, 4.2)),
-    trackMat(new THREE.MeshStandardMaterial({ color: 0xe6eff8, roughness: 0.05, metalness: 0.96 })),
-  );
-  gymMirror.position.set(16.24, 1.35, 13.8);
-  root.add(gymMirror);
 
   // =========================================================================
-  // 10. BATH ROOMS (BATH 1 & BATH 2) + LAUNDRY
+  // 10. BATH ROOMS (BATH 1 & BATH 2) + LAUNDRY (Sage-Grey Venetian Concrete Plaster, Seamless Vanity Counter, Washer, Purple-Lit Open Console Shelf! Video 00:20–00:23)
   // =========================================================================
+  const venetianMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: textures.venetianGreyColor,
+      roughness: 0.64,
+      metalness: 0.04,
+    }),
+  );
+  // Sage-grey Venetian plaster wall lining along North Laundry/Bath corridor
+  const laundryNorthVenetian = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(10.8, 3.3)), venetianMat);
+  laundryNorthVenetian.position.set(6.1, 1.65, 4.13);
+  root.add(laundryNorthVenetian);
+
+  // Curved Sage-Grey Arched Portal opening from Laundry corridor into Living/Gym (video 00:22–00:23!)
+  const laundryArchHeader = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.75, 0.56, 0.24)), venetianMat);
+  laundryArchHeader.position.set(10.2, 3.12, 9.52);
+  root.add(laundryArchHeader);
+
+  // Long Seamless Sage-Grey Concrete Vanity Counter along North Laundry/Bath Corridor + Linear Overhead LED Light Strip (video 00:20–00:21!)
+  const corridorVanity = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.8, 0.86, 0.58)), venetianMat);
+  corridorVanity.position.set(4.8, 0.43, 4.44);
+  corridorVanity.castShadow = true;
+  const corridorVanityTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.86, 0.05, 0.62)), kitchenConcreteMat);
+  corridorVanityTop.position.set(4.8, 0.88, 4.44);
+  const corridorVanityLed = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(6.4, 0.04, 0.06)),
+    trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xe8f4ff,
+        emissiveIntensity: 1.8,
+      }),
+    ),
+  );
+  corridorVanityLed.position.set(4.8, 2.38, 4.34);
+  root.add(corridorVanity, corridorVanityTop, corridorVanityLed);
+  for (const fx of [2.6, 4.8, 7.0]) {
+    const tap = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.018, 0.02, 0.26, 8)), brushedSteelMat);
+    tap.position.set(fx, 1.03, 4.3);
+    root.add(tap);
+  }
+
   for (const side of [-1, 1]) {
     // Bath 1 (center x=3.25) & Bath 2 (center x=6.95)
     const isLeft = side === -1;
@@ -1466,7 +1827,7 @@ export function buildHouseScene(
     const toiletX = isLeft ? 4.6 : 5.6;
 
     // Corner glass shower enclosure + rain shower column
-    const showerPan = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.25, 0.08, 1.25)), marbleMat);
+    const showerPan = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.25, 0.08, 1.25)), kitchenConcreteMat);
     showerPan.position.set(showerX, 0.04, 8.85);
     root.add(showerPan);
     const showerGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.22, 2.15, 0.04)), glassMat);
@@ -1477,16 +1838,13 @@ export function buildHouseScene(
     root.add(showerHead);
 
     // Floating vanity + basin + backlit mirror
-    const vanity = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.2, 0.65, 0.56)), oakWoodMat);
+    const vanity = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.2, 0.65, 0.56)), venetianMat);
     vanity.position.set(vanityX, 0.52, 9.2);
     root.add(vanity);
     const sink = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.18, 0.12, 14)), marbleMat);
     sink.position.set(vanityX, 0.9, 9.18);
     root.add(sink);
-    const mirror = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(1.05, 0.95, 0.04)),
-      trackMat(new THREE.MeshStandardMaterial({ color: 0xe8f1f8, roughness: 0.05, metalness: 0.95 })),
-    );
+    const mirror = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.05, 0.95, 0.04)), hexMirrorGlassMat);
     mirror.position.set(vanityX, 1.68, 9.45);
     root.add(mirror);
 
@@ -1499,20 +1857,42 @@ export function buildHouseScene(
     root.add(bowlMesh);
   }
 
-  // Laundry utility sink & 2 front-load washer/dryer units
-  const laundrySink = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.1, 0.88, 0.62)), whiteCabinetMat);
-  laundrySink.position.set(8.8, 0.44, 4.42);
-  root.add(laundrySink);
-  for (const wz of [4.65, 5.55]) {
-    const machine = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.68, 0.92, 0.72)), whiteCabinetMat);
-    machine.position.set(11.12, 0.46, wz);
-    machine.castShadow = true;
-    root.add(machine);
-    const drum = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.23, 0.23, 0.06, 16)), darkMetalMat);
-    drum.rotation.z = Math.PI / 2;
-    drum.position.set(10.76, 0.48, wz);
-    root.add(drum);
+  // Laundry Front-Load White Washing Machine + Matte Black Upright Cabinet + Open Purple-LED Console Shelf! (video 00:21–00:23!)
+  const washer = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.72, 0.92, 0.72)), whiteCabinetMat);
+  washer.position.set(10.85, 0.46, 4.55);
+  washer.castShadow = true;
+  const washerDrum = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 0.06, 16)), darkMetalMat);
+  washerDrum.rotation.x = Math.PI / 2;
+  washerDrum.position.set(10.85, 0.48, 4.92);
+  const blackCabinet = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.74, 1.85, 0.7)), darkMetalMat);
+  blackCabinet.position.set(9.75, 0.925, 4.55);
+  blackCabinet.castShadow = true;
+  root.add(washer, washerDrum, blackCabinet);
+
+  // Iconic Open Chrome/Glass Console Shelf with Glowing Purple/Blue Under-Shelf LED Accent Strips (video 00:22–00:23!)
+  const purpleLedMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xa78bfa,
+      emissive: 0x7c3aed,
+      emissiveIntensity: 1.9,
+      roughness: 0.2,
+    }),
+  );
+  const laundryConsole = new THREE.Group();
+  laundryConsole.position.set(9.18, 0, 7.65);
+  for (const sy of [0.22, 0.56, 0.92]) {
+    const sh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.52, 0.04, 1.75)), darkMetalMat);
+    sh.position.y = sy;
+    laundryConsole.add(sh);
+    const led = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.04, 0.025, 1.7)), purpleLedMat);
+    led.position.set(0.24, sy - 0.02, 0);
+    laundryConsole.add(led);
   }
+  root.add(laundryConsole);
+  const laundryPlant = createPottedPalm(plantPotMat, soilMat, leafMat);
+  laundryPlant.scale.setScalar(0.55);
+  laundryPlant.position.set(9.18, 0.94, 7.65);
+  root.add(laundryPlant);
 
   // =========================================================================
   // 11. EXTERNAL DEN & INFRARED SAUNA (Exact Match to Attached Den Photos!)
@@ -1820,16 +2200,25 @@ export function buildHouseScene(
     root.add(westBed);
   }
 
-  // 2 Vibrant Orange/Tangerine Lounge Chairs in NW Nook backed by Crisp White Sheer Curtains (video 00:02!)
+  // 2 Vibrant Orange/Tangerine Lounge Chairs in NW Nook backed by White & Mustard Curtains + Coral Runner Rug (video 00:39!)
   const girlsCurtain = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 3.1, 2.85)), curtainMat);
   girlsCurtain.position.set(-8.98, 1.6, 3.05);
-  root.add(girlsCurtain);
+  const girlsMustardDrape = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.15, 3.1, 0.45)), elevGoldMat);
+  girlsMustardDrape.position.set(-8.96, 1.6, 4.35);
+  const girlsChairRug = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.1, 0.016, 2.4)), orangeThrowMat);
+  girlsChairRug.position.set(-7.8, 0.014, 3.05);
+  root.add(girlsCurtain, girlsMustardDrape, girlsChairRug);
   for (const cz of [2.5, 3.65]) {
     const ch = createArmchair(terracottaFabricMat, oakWoodMat);
     ch.position.set(-8.2, 0, cz);
     ch.rotation.y = Math.PI / 2 + 0.15;
     root.add(ch);
   }
+
+  // Full-Height Framed Grid Mirror Wall on Girls' Bedroom South Wall (video 00:40–00:41!)
+  const girlsSouthMirror = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.2, 2.8, 0.05)), mirrorMat);
+  girlsSouthMirror.position.set(-5.5, 1.48, 9.44);
+  root.add(girlsSouthMirror);
 
   // Deep Emerald-Green Vanity Counter + Glowing Hollywood Mirror Bulbs + Trailing Green Ivy along North Wall (video 00:02 & 00:05!)
   const girlsVanityBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.4, 0.86, 0.62)), emeraldVanityMat);
@@ -1850,7 +2239,7 @@ export function buildHouseScene(
   }
 
   // =========================================================================
-  // 13. BOYS' BEDROOM (Deep Ocean-Blue Walls, Teal Bed Runners, Red-Orange Chairs!)
+  // 13. BOYS' BEDROOM (Deep Ocean-Blue Walls, Teal Bed Runners, Red-Orange Chairs, Glowing Green Arched Vanity! Video 00:43–00:47)
   // =========================================================================
   const boysBlueWallMat = trackMat(
     new THREE.MeshStandardMaterial({ color: 0x12426e, roughness: 0.72, metalness: 0.06 }),
@@ -1883,10 +2272,14 @@ export function buildHouseScene(
     root.add(b);
   }
 
-  // 2 Vibrant Red-Orange Lounge Chairs in SW Nook backed by Crisp White Curtains (video 00:08!)
+  // 2 Vibrant Red-Orange Lounge Chairs in SW Nook backed by Crisp White & Mustard Curtains + Striped Rug (video 00:45!)
   const boysCurtain = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 3.1, 3.0)), curtainMat);
   boysCurtain.position.set(-8.98, 1.6, -1.8);
-  root.add(boysCurtain);
+  const boysMustardDrape = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.15, 3.1, 0.45)), elevGoldMat);
+  boysMustardDrape.position.set(-8.96, 1.6, -0.45);
+  const boysChairRug = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.15, 0.016, 2.5)), stripedRugMat);
+  boysChairRug.position.set(-7.8, 0.014, -1.8);
+  root.add(boysCurtain, boysMustardDrape, boysChairRug);
   for (const cz of [-2.4, -1.15]) {
     const ch = createArmchair(crimsonChairMat, darkMetalMat);
     ch.position.set(-8.2, 0, cz);
@@ -1894,26 +2287,37 @@ export function buildHouseScene(
     root.add(ch);
   }
 
-  // Glowing White-Trimmed Wardrobe Cabinet along South Partition Wall (z = 0.58)
+  // Glowing Emerald-Green Backlit Arched Mirror & Wardrobe Cabinet along South Partition Wall (video 00:45!)
   const boysWardrobe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.4, 2.28, 0.58)), whiteCabinetMat);
   boysWardrobe.position.set(-5.6, 1.14, 0.58);
   boysWardrobe.castShadow = true;
-  const boysWardrobeTrim = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.4, 2.25, 0.08)),
+  const boysGlowArch = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.38, 2.18, 0.07)),
     trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0xdff2e8,
-        emissive: 0x86efac,
-        emissiveIntensity: 0.45,
+        color: 0x22c55e,
+        emissive: 0x22c55e,
+        emissiveIntensity: 1.35,
       }),
     ),
   );
-  boysWardrobeTrim.position.set(-3.2, 1.15, 0.27);
-  root.add(boysWardrobe, boysWardrobeTrim);
+  boysGlowArch.position.set(-3.2, 1.15, 0.27);
+  const boysArchedMirror = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.12, 1.96, 0.09)), mirrorMat);
+  boysArchedMirror.position.set(-3.2, 1.15, 0.26);
+  root.add(boysWardrobe, boysGlowArch, boysArchedMirror);
 
   // =========================================================================
-  // 14. STORAGE ROOM (Pastel Peach Walls, Black Ceiling, Green/White Striped Rug, White Cubbies!)
+  // 14. STORAGE ROOM (Pastel Peach Walls, Black Ceiling, Green/White Striped Rug, Grey Roll-Up Shutter! Video 00:48–00:51)
   // =========================================================================
+  // Grey Corrugated Metal Roll-Up Shutter Door on West Wall (video 00:50!)
+  const storageShutter = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(1.95, 2.55)),
+    trackMat(new THREE.MeshStandardMaterial({ map: textures.rollUpShutterColor, roughness: 0.48, metalness: 0.42 })),
+  );
+  storageShutter.position.set(-8.06, 1.28, -10.5);
+  storageShutter.rotation.y = Math.PI / 2;
+  root.add(storageShutter);
+
   // Iconic Green & White Striped Woven Runner Rug down the center (video 00:12–00:14!)
   const storageRug = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(4.4, 0.02, 1.35)),

@@ -26,6 +26,16 @@ export interface ProceduralTextureBank {
   ivyWallBump: THREE.CanvasTexture;
   storageRugColor: THREE.CanvasTexture;
   shadeSailColor: THREE.CanvasTexture;
+  pegboardColor: THREE.CanvasTexture;
+  blueGridWallColor: THREE.CanvasTexture;
+  capizScreenColor: THREE.CanvasTexture;
+  stripedRugColor: THREE.CanvasTexture;
+  herringboneRugColor: THREE.CanvasTexture;
+  mintStripeWallColor: THREE.CanvasTexture;
+  fiestaValanceColor: THREE.CanvasTexture;
+  venetianGreyColor: THREE.CanvasTexture;
+  rollUpShutterColor: THREE.CanvasTexture;
+  drinkFridgeColor: THREE.CanvasTexture;
   pbbEyeTexture: THREE.Texture;
   tvCanvas: HTMLCanvasElement;
   tvTexture: THREE.CanvasTexture;
@@ -767,6 +777,198 @@ export function createProceduralTextureBank(
   tvTexture.anisotropy = aniso;
   all.push(tvTexture);
 
+  // 20. Living Area North Wall Pale-Birch Perforated Pegboard (video 00:18–00:19)
+  const [pegC, pegCtx] = makeCanvas(256, 256);
+  pegCtx.fillStyle = '#e7cfa0';
+  pegCtx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 6) {
+    pegCtx.fillStyle = y % 12 === 0 ? 'rgba(175,132,74,0.08)' : 'rgba(255,248,230,0.08)';
+    pegCtx.fillRect(0, y, 256, 3);
+  }
+  for (let y = 16; y < 256; y += 32) {
+    for (let x = 16; x < 256; x += 32) {
+      pegCtx.fillStyle = '#4e3c28';
+      pegCtx.beginPath();
+      pegCtx.arc(x, y, 6.2, 0, Math.PI * 2);
+      pegCtx.fill();
+      pegCtx.fillStyle = '#221a12';
+      pegCtx.beginPath();
+      pegCtx.arc(x, y + 1, 4.4, 0, Math.PI * 2);
+      pegCtx.fill();
+    }
+  }
+  const pegboardColor = finalizeTexture(pegC, 5, 2.6, true, aniso);
+  all.push(pegboardColor);
+
+  // 21. Cobalt-Blue Perforated Square Grid Wall (Gym, Living East & South accents, video 00:04–00:10, 00:24)
+  const [bgC, bgCtx] = makeCanvas(256, 256);
+  bgCtx.fillStyle = '#2352c4';
+  bgCtx.fillRect(0, 0, 256, 256);
+  for (let y = 8; y < 256; y += 24) {
+    for (let x = 8; x < 256; x += 24) {
+      bgCtx.fillStyle = '#153282';
+      bgCtx.fillRect(x, y, 13, 13);
+      bgCtx.fillStyle = 'rgba(165, 198, 255, 0.28)';
+      bgCtx.fillRect(x, y, 13, 2);
+    }
+  }
+  const blueGridWallColor = finalizeTexture(bgC, 3, 2.5, true, aniso);
+  all.push(blueGridWallColor);
+
+  // 22. Traditional Filipino Capiz-Shell Lattice Screen flanking Elevator Entrance (video 00:15–00:16)
+  const [capC, capCtx] = makeCanvas(256, 512);
+  capCtx.fillStyle = '#4d321c';
+  capCtx.fillRect(0, 0, 256, 512);
+  const cell = 32;
+  for (let y = 8; y < 504; y += cell) {
+    for (let x = 8; x < 248; x += cell) {
+      const shimmer = ((x * 7 + y * 13) % 18) - 9;
+      capCtx.fillStyle = `rgb(${232 + shimmer}, ${227 + shimmer}, ${214 + shimmer})`;
+      capCtx.fillRect(x + 3, y + 3, cell - 6, cell - 6);
+      capCtx.fillStyle = 'rgba(255,255,255,0.45)';
+      capCtx.fillRect(x + 5, y + 5, (cell - 10) * 0.45, (cell - 10) * 0.45);
+    }
+  }
+  const capizScreenColor = finalizeTexture(capC, 1, 1, true, aniso, true);
+  all.push(capizScreenColor);
+
+  // 23. Colorful Multi-Stripe Woven Area Rug (Blue Lounge & Living Area, video 00:05, 00:18, 00:25)
+  const [srC, srCtx] = makeCanvas(512, 256);
+  const stripeColors = [
+    '#e8e4da',
+    '#e63946',
+    '#f4d35e',
+    '#2a9d8f',
+    '#f8f5ee',
+    '#1d4ed8',
+    '#f97316',
+    '#52b788',
+    '#e8e4da',
+    '#e76f51',
+    '#0ea5e9',
+    '#facc15',
+    '#15803d',
+    '#f8f5ee',
+    '#dc2626',
+    '#2563eb',
+  ];
+  const sh = 256 / stripeColors.length;
+  stripeColors.forEach((col, i) => {
+    srCtx.fillStyle = col;
+    srCtx.fillRect(0, i * sh, 512, sh + 1);
+  });
+  for (let x = 0; x < 512; x += 6) {
+    srCtx.fillStyle = x % 12 === 0 ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.06)';
+    srCtx.fillRect(x, 0, 2, 256);
+  }
+  const stripedRugColor = finalizeTexture(srC, 1, 1, true, aniso, true);
+  all.push(stripedRugColor);
+
+  // 24. Light Grey Geometric Herringbone Welcome Rug at Elevator Entrance (video 00:04, 00:16)
+  const [hrC, hrCtx] = makeCanvas(256, 256);
+  hrCtx.fillStyle = '#dde2e7';
+  hrCtx.fillRect(0, 0, 256, 256);
+  hrCtx.strokeStyle = '#9aa6b4';
+  hrCtx.lineWidth = 4;
+  for (let y = -128; y < 384; y += 22) {
+    hrCtx.beginPath();
+    hrCtx.moveTo(0, y + 64);
+    hrCtx.lineTo(128, y);
+    hrCtx.lineTo(256, y + 64);
+    hrCtx.stroke();
+  }
+  const herringboneRugColor = finalizeTexture(hrC, 1, 1, true, aniso, true);
+  all.push(herringboneRugColor);
+
+  // 25. Mint-Green & Warm Cream Vertical Striped Wall (Living -> Dining transition, video 00:08–00:10)
+  const [msC, msCtx] = makeCanvas(256, 256);
+  for (let x = 0; x < 256; x += 32) {
+    msCtx.fillStyle = (x / 32) % 2 === 0 ? '#9be0b0' : '#f2ede1';
+    msCtx.fillRect(x, 0, 32, 256);
+  }
+  const mintStripeWallColor = finalizeTexture(msC, 4, 1, true, aniso);
+  all.push(mintStripeWallColor);
+
+  // 26. Playful Scalloped Yellow & Sky-Blue Fiesta Valance Wall (Dining West wall, video 00:09–00:10, 00:27)
+  const [fvC, fvCtx] = makeCanvas(512, 256);
+  fvCtx.fillStyle = '#ebe4d0';
+  fvCtx.fillRect(0, 0, 512, 256);
+  // Subtle cream/aqua lower vertical panels
+  for (let x = 0; x < 512; x += 64) {
+    fvCtx.fillStyle = (x / 64) % 2 === 0 ? 'rgba(147, 215, 224, 0.25)' : 'rgba(244, 211, 94, 0.16)';
+    fvCtx.fillRect(x, 58, 64, 198);
+  }
+  // Scalloped yellow & sky-blue fiesta canopy valance along top!
+  for (let i = 0; i < 8; i++) {
+    fvCtx.fillStyle = i % 2 === 0 ? '#f4c430' : '#6ec6e6';
+    fvCtx.beginPath();
+    fvCtx.moveTo(i * 64, 0);
+    fvCtx.lineTo((i + 1) * 64, 0);
+    fvCtx.lineTo((i + 1) * 64, 52);
+    fvCtx.quadraticCurveTo(i * 64 + 32, 82, i * 64, 52);
+    fvCtx.closePath();
+    fvCtx.fill();
+  }
+  const fiestaValanceColor = finalizeTexture(fvC, 1, 1, true, aniso, true);
+  all.push(fiestaValanceColor);
+
+  // 27. Moody Sage-Grey Venetian Concrete Plaster (Laundry & Bathrooms, video 00:20–00:23)
+  const [vgC, vgCtx] = makeCanvas(256, 256);
+  vgCtx.fillStyle = '#6f8280';
+  vgCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 160; i++) {
+    const x = (i * 53) % 256;
+    const y = (i * 97) % 256;
+    const r = 18 + (i % 34);
+    vgCtx.fillStyle =
+      i % 2 === 0 ? 'rgba(142, 162, 160, 0.16)' : 'rgba(66, 82, 82, 0.15)';
+    vgCtx.beginPath();
+    vgCtx.ellipse(x, y, r, r * 0.6, (i % 5) * 0.5, 0, Math.PI * 2);
+    vgCtx.fill();
+  }
+  const venetianGreyColor = finalizeTexture(vgC, 3, 2, true, aniso);
+  all.push(venetianGreyColor);
+
+  // 28. Grey Corrugated Metal Roll-Up Shutter Door (Storage Room back wall, video 00:50)
+  const [shC, shCtx] = makeCanvas(256, 256);
+  shCtx.fillStyle = '#a4acb4';
+  shCtx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 10) {
+    shCtx.fillStyle = '#bfc7cf';
+    shCtx.fillRect(0, y, 256, 4);
+    shCtx.fillStyle = '#7e8790';
+    shCtx.fillRect(0, y + 6, 256, 3);
+  }
+  const rollUpShutterColor = finalizeTexture(shC, 1, 1, true, aniso, true);
+  all.push(rollUpShutterColor);
+
+  // 29. Glowing Pink & Lime-Green Beverage Display Refrigerator (Dining Area, video 00:09–00:10, 00:27)
+  const [dfC, dfCtx] = makeCanvas(256, 512);
+  dfCtx.fillStyle = '#f43f8e';
+  dfCtx.fillRect(0, 0, 128, 512);
+  dfCtx.fillStyle = '#4ade80';
+  dfCtx.fillRect(128, 0, 128, 512);
+  // Glass door interiors stocked with bright drinks
+  dfCtx.fillStyle = '#fff1f5';
+  dfCtx.fillRect(14, 72, 100, 380);
+  dfCtx.fillStyle = '#ecfdf5';
+  dfCtx.fillRect(142, 72, 100, 380);
+  const bottleCols = ['#ef4444', '#f97316', '#facc15', '#22c55e', '#38bdf8', '#ec4899'];
+  for (let row = 0; row < 5; row++) {
+    const ry = 92 + row * 72;
+    dfCtx.fillStyle = '#cbd5e1';
+    dfCtx.fillRect(14, ry + 48, 100, 6);
+    dfCtx.fillRect(142, ry + 48, 100, 6);
+    for (let b = 0; b < 5; b++) {
+      dfCtx.fillStyle = bottleCols[(row + b) % bottleCols.length];
+      dfCtx.fillRect(20 + b * 18, ry + 12, 12, 34);
+      dfCtx.fillStyle = bottleCols[(row + b + 3) % bottleCols.length];
+      dfCtx.fillRect(148 + b * 18, ry + 12, 12, 34);
+    }
+  }
+  const drinkFridgeColor = finalizeTexture(dfC, 1, 1, true, aniso, true);
+  all.push(drinkFridgeColor);
+
   return {
     oakColor,
     oakBump,
@@ -790,6 +992,16 @@ export function createProceduralTextureBank(
     ivyWallBump,
     storageRugColor,
     shadeSailColor,
+    pegboardColor,
+    blueGridWallColor,
+    capizScreenColor,
+    stripedRugColor,
+    herringboneRugColor,
+    mintStripeWallColor,
+    fiestaValanceColor,
+    venetianGreyColor,
+    rollUpShutterColor,
+    drinkFridgeColor,
     pbbEyeTexture,
     tvCanvas,
     tvTexture,

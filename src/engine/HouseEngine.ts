@@ -117,6 +117,7 @@ export class HouseEngine {
   private monitorCycleIdx = 0;
   private frameId = 0;
   private disposed = false;
+  private resizeObserver?: ResizeObserver;
 
   constructor(
     container: HTMLElement,
@@ -164,6 +165,7 @@ export class HouseEngine {
     // Cameras
     this.playerCamera = new THREE.PerspectiveCamera(68, width / height, 0.08, 90);
     this.playerCamera.rotation.order = 'YXZ';
+    this.updateCameraProjection(width, height);
 
     for (const def of CCTV_CAMERAS) {
       this.cctvDefs.set(def.id, def);
@@ -933,11 +935,22 @@ export class HouseEngine {
     this.emitTelemetry(true);
   };
 
+  private updateCameraProjection(w: number, h: number) {
+    const aspect = Math.max(0.25, w / Math.max(1, h));
+    this.playerCamera.aspect = aspect;
+    // Smoothly widen vertical FOV on portrait phones/tablets so interior rooms never feel cramped
+    this.playerCamera.fov =
+      aspect < 1 ? Math.min(88, 68 / Math.pow(aspect, 0.34)) : 68;
+    this.playerCamera.updateProjectionMatrix();
+  }
+
   private handleResize = () => {
     const w = Math.max(this.container.clientWidth, 1);
     const h = Math.max(this.container.clientHeight, 1);
-    this.playerCamera.aspect = w / h;
-    this.playerCamera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(
+      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2),
+    );
+    this.updateCameraProjection(w, h);
     this.renderer.setSize(w, h);
   };
 
@@ -990,6 +1003,12 @@ export class HouseEngine {
     window.addEventListener('mousemove', this.handleMouseMove);
     window.addEventListener('mouseup', this.handleMouseUp);
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('orientationchange', this.handleResize);
+    window.visualViewport?.addEventListener('resize', this.handleResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.handleResize());
+      this.resizeObserver.observe(this.container);
+    }
     document.addEventListener('pointerlockchange', this.handlePointerLockChange);
     this.renderer.domElement.addEventListener('mousedown', this.handleCanvasMouseDown);
     this.renderer.domElement.addEventListener('contextmenu', this.handleContextMenu);
@@ -1004,12 +1023,15 @@ export class HouseEngine {
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
 
+    this.resizeObserver?.disconnect();
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleBlur);
     window.removeEventListener('mousemove', this.handleMouseMove);
     window.removeEventListener('mouseup', this.handleMouseUp);
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('orientationchange', this.handleResize);
+    window.visualViewport?.removeEventListener('resize', this.handleResize);
     document.removeEventListener('pointerlockchange', this.handlePointerLockChange);
     this.renderer.domElement.removeEventListener('mousedown', this.handleCanvasMouseDown);
     this.renderer.domElement.removeEventListener('contextmenu', this.handleContextMenu);

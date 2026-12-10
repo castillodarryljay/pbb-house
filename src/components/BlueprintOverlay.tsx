@@ -31,24 +31,31 @@ export const BlueprintOverlay: React.FC<BlueprintOverlayProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="1:1 Architectural Blueprint Floor Plan"
-      className="fixed inset-0 z-30 flex items-center justify-center p-4 sm:p-6 bg-[#070a10]/84"
+      aria-label="PBB House Blueprint Floor Plan"
+      className="fixed inset-0 z-30 flex items-center justify-center p-2.5 sm:p-6 bg-[#070a10]/84"
     >
-      <div className="w-full max-w-5xl max-h-[90vh] flex flex-col rounded-lg bg-[#0d1420] border border-[#2d3b52] shadow-2xl overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#1f2b3d] bg-[#101827]">
-          <div>
-            <h2 className="font-display text-xl font-semibold text-[#f8fafc]">
-              1:1 Blueprint Floor Plan & Live Tracker
-            </h2>
-            <p className="text-xs text-[#94a3b8] mt-0.5">
-              Click any room marker to inspect, toggle lights, view its live CCTV camera, or walk directly there.
-            </p>
+      <div className="w-full max-w-5xl max-h-[94dvh] flex flex-col rounded-lg bg-[#0d1420] border border-[#2d3b52] shadow-2xl overflow-hidden">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-[#1f2b3d] bg-[#101827]">
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src="/assets/aistudio/Pinoy_Big_Brother_eye__2025_.svg_e8903a32.png"
+              alt="PBB House Logo"
+              className="w-9 h-7 object-contain shrink-0"
+            />
+            <div className="min-w-0">
+              <h2 className="font-display text-base sm:text-xl font-semibold text-[#f8fafc] truncate">
+                PBB House — 1:1 Blueprint Floor Plan
+              </h2>
+              <p className="text-[11px] sm:text-xs text-[#94a3b8] mt-0.5 truncate">
+                Tap any room to inspect, toggle lights, view live CCTV, or walk directly there.
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close Blueprint Map"
-            className="w-9 h-9 rounded-md bg-[#172030] hover:bg-[#233046] border border-[#334155] flex items-center justify-center text-[#cbd5e1] hover:text-white cursor-pointer"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-md bg-[#172030] hover:bg-[#233046] border border-[#334155] flex items-center justify-center text-[#cbd5e1] hover:text-white cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -56,8 +63,8 @@ export const BlueprintOverlay: React.FC<BlueprintOverlayProps> = ({
 
         <div className="flex-1 overflow-y-auto house-scroll grid grid-cols-1 lg:grid-cols-12">
           {/* Attached Original Blueprint Reference with Live Interactive Pins */}
-          <div className="lg:col-span-7 p-5 flex items-center justify-center bg-[#091832] border-b lg:border-b-0 lg:border-r border-[#1f2b3d]">
-            <div className="relative max-h-[68vh] aspect-[9/16] rounded overflow-hidden border border-[#2c5aa0]">
+          <div className="lg:col-span-7 p-4 sm:p-5 flex items-center justify-center bg-[#091832] border-b lg:border-b-0 lg:border-r border-[#1f2b3d]">
+            <div className="relative max-h-[62dvh] aspect-[9/16] rounded overflow-hidden border border-[#2c5aa0]">
               <img
                 src="/assets/aistudio/blueprint-ng-new-house-v0-cizw9a0l2x0i1_29834a7f.jpeg"
                 alt="1:1 House architectural blueprint"

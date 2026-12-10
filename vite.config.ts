@@ -23,12 +23,12 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'House 1:1 — 3D Walkthrough & Control Deck',
-          short_name: 'House 1:1',
+          name: 'PBB House',
+          short_name: 'PBB House',
           description:
-            'Playable 1:1 3D architectural house walkthrough with real-time physics, Control Room, and 14-camera live CCTV.',
-          theme_color: '#0b0e13',
-          background_color: '#0b0e13',
+            'Playable 1:1 3D Pinoy Big Brother House walkthrough with real-time physics, Control Room, and 14-camera live CCTV.',
+          theme_color: '#09101d',
+          background_color: '#09101d',
           display: 'standalone',
           orientation: 'any',
           start_url: '/',

@@ -83,30 +83,37 @@ export const ControlRoomModal: React.FC<ControlRoomModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="House Control Room Console"
-      className="fixed inset-0 z-30 flex items-center justify-center p-4 sm:p-6 bg-[#070a10]/82"
+      aria-label="PBB House Control Room Console"
+      className="fixed inset-0 z-30 flex items-center justify-center p-2.5 sm:p-6 bg-[#070a10]/82"
     >
-      <div className="w-full max-w-5xl max-h-[88vh] flex flex-col rounded-lg bg-[#0d1420] border border-[#2d3b52] shadow-2xl overflow-hidden">
+      <div className="w-full max-w-5xl max-h-[94dvh] flex flex-col rounded-lg bg-[#0d1420] border border-[#2d3b52] shadow-2xl overflow-hidden">
         {/* Header Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 border-b border-[#1f2b3d] bg-[#101827]">
-          <div>
-            <h2 className="font-display text-xl font-semibold text-[#f8fafc]">
-              Control Room — House Systems & Lighting
-            </h2>
-            <p className="text-xs text-[#94a3b8] mt-0.5 font-mono-tech">
-              {litCount}/{ROOMS.length} zones lit · Preset: {systems.activePreset} · Power:{' '}
-              {systems.masterPower ? 'ON' : 'STANDBY'}
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-[#1f2b3d] bg-[#101827]">
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src="/assets/aistudio/Pinoy_Big_Brother_eye__2025_.svg_e8903a32.png"
+              alt="PBB House Logo"
+              className="w-9 h-7 object-contain shrink-0"
+            />
+            <div className="min-w-0">
+              <h2 className="font-display text-base sm:text-xl font-semibold text-[#f8fafc] truncate">
+                PBB House — Control Room
+              </h2>
+              <p className="text-[11px] sm:text-xs text-[#94a3b8] mt-0.5 font-mono-tech truncate">
+                {litCount}/{ROOMS.length} zones lit · Preset: {systems.activePreset} · Power:{' '}
+                {systems.masterPower ? 'ON' : 'STANDBY'}
+              </p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={onOpenCctv}
-              className="px-3.5 py-2 rounded-md bg-[#16273d] hover:bg-[#1e3756] border border-[#2d4868] text-xs font-medium text-[#e2e8f0] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md bg-[#16273d] hover:bg-[#1e3756] border border-[#2d4868] text-xs font-medium text-[#e2e8f0] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Cctv className="w-3.5 h-3.5 text-[#22c55e]" />
-              <span>Open CCTV Wall</span>
+              <span>CCTV Wall</span>
             </button>
 
             <button
@@ -115,17 +122,18 @@ export const ControlRoomModal: React.FC<ControlRoomModalProps> = ({
                 onTeleportToRoom('control_room');
                 onClose();
               }}
-              className="px-3.5 py-2 rounded-md bg-[#16273d] hover:bg-[#1e3756] border border-[#2d4868] text-xs font-medium text-[#e2e8f0] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md bg-[#16273d] hover:bg-[#1e3756] border border-[#2d4868] text-xs font-medium text-[#e2e8f0] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Navigation className="w-3.5 h-3.5 text-[#38bdf8]" />
-              <span>Walk Inside Control Room</span>
+              <span className="hidden sm:inline">Walk Inside Control Room</span>
+              <span className="sm:hidden">Walk Here</span>
             </button>
 
             <button
               type="button"
               onClick={onClose}
               aria-label="Close Control Room Console"
-              className="w-9 h-9 rounded-md bg-[#172030] hover:bg-[#233046] border border-[#334155] flex items-center justify-center text-[#cbd5e1] hover:text-white cursor-pointer"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-md bg-[#172030] hover:bg-[#233046] border border-[#334155] flex items-center justify-center text-[#cbd5e1] hover:text-white cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -133,7 +141,7 @@ export const ControlRoomModal: React.FC<ControlRoomModalProps> = ({
         </div>
 
         {/* Sub-navigation Tabs & Master Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-3 border-b border-[#1f2b3d] bg-[#0b111b]">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 px-4 sm:px-6 py-2.5 sm:py-3 border-b border-[#1f2b3d] bg-[#0b111b]">
           <div className="flex items-center gap-1 p-1 rounded-md bg-[#131c2b] border border-[#233046]">
             <button
               type="button"

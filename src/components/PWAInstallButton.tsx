@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, Smartphone, X } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
@@ -34,7 +34,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         className={
           compact
             ? 'w-full py-2.5 rounded-md bg-[#12263d] hover:bg-[#193554] border border-[#38bdf8]/50 text-[#e0f2fe] font-medium text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap'
-            : 'px-5 py-3.5 rounded-md bg-[#12263d]/95 hover:bg-[#1a3758] border border-[#38bdf8]/60 text-[#e0f2fe] font-medium text-sm flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38bdf8]'
+            : 'px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-md bg-[#12263d]/95 hover:bg-[#1a3758] border border-[#38bdf8]/60 text-[#e0f2fe] font-medium text-xs sm:text-sm flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38bdf8]'
         }
       >
         <Download className="w-4 h-4 text-[#38bdf8]" />
@@ -45,22 +45,26 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Install House 1:1 as App or Android APK"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#070a10]/85 pointer-events-auto"
+          aria-label="Install PBB House as App or Android APK"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#070a10]/85 pointer-events-auto"
         >
-          <div className="w-full max-w-md rounded-lg bg-[#0d1420] border border-[#2d3b52] p-6 shadow-2xl">
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto house-scroll rounded-lg bg-[#0d1420] border border-[#2d3b52] p-5 sm:p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <Smartphone className="w-5 h-5 text-[#38bdf8] shrink-0" />
-                <h3 className="font-display text-lg font-semibold text-[#f8fafc]">
-                  Install House 1:1 on Your Device
+                <img
+                  src="/assets/aistudio/Pinoy_Big_Brother_eye__2025_.svg_e8903a32.png"
+                  alt="PBB House Logo"
+                  className="w-8 h-6 object-contain shrink-0"
+                />
+                <h3 className="font-display text-base sm:text-lg font-semibold text-[#f8fafc]">
+                  Install PBB House on Your Device
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowGuide(false)}
                 aria-label="Close install instructions"
-                className="w-8 h-8 rounded bg-[#172030] hover:bg-[#233046] flex items-center justify-center text-[#cbd5e1] cursor-pointer"
+                className="w-8 h-8 rounded bg-[#172030] hover:bg-[#233046] flex items-center justify-center text-[#cbd5e1] cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
