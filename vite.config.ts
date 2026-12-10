@@ -12,22 +12,9 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: [
-          'icon.svg',
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
-          'assets/aistudio/blueprint-ng-new-house-v0-cizw9a0l2x0i1_29834a7f.jpeg',
-          'assets/aistudio/Pinoy_Big_Brother_eye__2025_.svg_e8903a32.png',
-          'textures/pbb/living_area__floor_wood_planks.jpg',
-          'textures/pbb/elevator_entrance__capiz_lattice_side_panel.jpg',
-          'textures/pbb/laundry__wall_gray_concrete.jpg',
-          'textures/pbb/external_den__floor_artificial_grass.jpg',
-          'textures/pbb/girls_bedroom__floor_gray_wood.jpg',
-          'textures/pbb/storage_room__rug_green_white_stripes.jpg',
-          'textures/pbb/confession_room__wall_woven_rattan_panels.jpg',
-        ],
+        // Keep includeAssets empty — workbox.globPatterns explicitly precaches every
+        // required file once, avoiding Workbox's fatal duplicate/conflicting revision crash!
+        includeAssets: [],
         manifest: {
           id: '/',
           name: 'PBB House',
@@ -68,25 +55,27 @@ export default defineConfig(() => {
           cleanupOutdatedCaches: true,
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
+          ignoreURLParametersMatching: [/.*/],
+          dontCacheBustURLsMatching: /^assets\/[^/]+-[a-zA-Z0-9_-]{8,}\.(?:js|css)$/,
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,jpeg,woff,woff2}'],
-          globIgnores: [
-            '**/Screenshot_*',
-            '**/images__14__*',
-            '**/images__15__*',
-            '**/HViQxC0b0AA8XKw_*',
-            '**/*.mp4',
-            '**/*.webp',
+          globPatterns: [
+            'index.html',
+            'icon.svg',
+            'apple-touch-icon.png',
+            'assets/*.{js,css}',
+            'assets/aistudio/blueprint-ng-new-house-v0-cizw9a0l2x0i1_29834a7f.jpeg',
+            'assets/aistudio/Pinoy_Big_Brother_eye__2025_.svg_e8903a32.png',
+            'textures/pbb/*.jpg',
           ],
           runtimeCaching: [
             {
               urlPattern: ({ url, sameOrigin }) =>
-                sameOrigin && /\.(?:png|jpg|jpeg|svg|ico|webp)$/i.test(url.pathname),
+                sameOrigin && /\.(?:js|css|png|jpg|jpeg|svg|ico|webp|woff2?)$/i.test(url.pathname),
               handler: 'CacheFirst',
               options: {
                 cacheName: 'pbb-local-assets-cache',
                 expiration: {
-                  maxEntries: 40,
+                  maxEntries: 60,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: {
