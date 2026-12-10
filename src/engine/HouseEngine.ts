@@ -48,11 +48,30 @@ export interface EngineCallbacks {
   onToast: (message: string) => void;
 }
 
-const POOL_LIGHT_COUNT = 6;
+const POOL_LIGHT_COUNT = 4;
 const _scratchVec = new THREE.Vector3();
 const _scratchDir = new THREE.Vector3();
 const _scratchColor = new THREE.Color();
 const _nightColor = new THREE.Color(0x52ff9b);
+const _centerNdc = new THREE.Vector2(0, 0);
+const _elevDoor1fCollider = {
+  id: 'elev_door_1f',
+  minX: 12.9,
+  maxX: 15.1,
+  minZ: 5.54,
+  maxZ: 5.78,
+  minY: 0,
+  maxY: 2.5,
+};
+const _elevDoor2fCollider = {
+  id: 'elev_door_2f',
+  minX: 31.5,
+  maxX: 33.7,
+  minZ: 5.54,
+  maxZ: 5.78,
+  minY: 0,
+  maxY: 2.5,
+};
 
 function detectSoftwareWebGL(): boolean {
   const probe = document.createElement('canvas');
@@ -117,16 +136,33 @@ export class HouseEngine {
 
   private raycaster = new THREE.Raycaster();
   private currentPrompt: InteractPrompt | null = null;
+  private lastRaycastMs = 0;
 
-  private clock = new THREE.Clock();
+  private lastFrameMs = performance.now();
   private elapsed = 0;
   private lastStepDistance = 0;
   private lastTelemetryTime = 0;
+  private lastTelemetrySig = '';
   private lastMonitorUpdate = 0;
   private monitorCycleIdx = 0;
   private frameId = 0;
   private disposed = false;
   private resizeObserver?: ResizeObserver;
+
+  // Performance caches: static shadow map baking, cached colliders, light assignment & adaptive DPR
+  private shadowDirty = true;
+  private lastShadowBakeMs = 0;
+  private cachedColliderMask = -1;
+  private cachedActiveColliders = [...buildStaticWallColliders(HOUSE_WALLS), ...FURNITURE_COLLIDERS];
+  private doorProgressScratch: Record<string, number> = {};
+  private lightCandidates: Array<{ distSq: number; pos: THREE.Vector3; color: string; power: number }> = [];
+  private lastLightRefX = Number.NaN;
+  private lastLightRefZ = Number.NaN;
+  private lightsDirty = true;
+  private maxTargetDpr = 1.5;
+  private currentDpr = 1.0;
+  private avgFrameMs = 16.6;
+  private perfFrameCount = 0;
 
   constructor(
     container: HTMLElement,
@@ -143,19 +179,28 @@ export class HouseEngine {
     const width = Math.max(container.clientWidth, 1);
     const height = Math.max(container.clientHeight, 1);
 
+    const isCoarsePointer =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(pointer: coarse)')?.matches || navigator.maxTouchPoints > 0);
+    const nativeDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    this.maxTargetDpr = this.isSoftwareGl
+      ? 1
+      : Math.min(nativeDpr, isCoarsePointer ? 1.35 : 1.5);
+    this.currentDpr = this.maxTargetDpr;
+
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2),
-    );
+    this.renderer.setPixelRatio(this.currentDpr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.95;
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = !this.isSoftwareGl;
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
@@ -171,8 +216,8 @@ export class HouseEngine {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    // Cameras
-    this.playerCamera = new THREE.PerspectiveCamera(68, width / height, 0.08, 90);
+    // Cameras (tight 65m far plane for fast frustum culling and high depth precision)
+    this.playerCamera = new THREE.PerspectiveCamera(68, width / height, 0.08, 65);
     this.playerCamera.rotation.order = 'YXZ';
     this.updateCameraProjection(width, height);
 
@@ -242,7 +287,7 @@ export class HouseEngine {
 
     this.applySystemsToScene();
     this.bindEvents();
-    this.clock.start();
+    this.lastFrameMs = performance.now();
     this.tick();
   }
 
@@ -388,7 +433,8 @@ export class HouseEngine {
     this.yaw = room.spawnPoint.yaw;
     this.pitch = -0.05;
     this.syncPlayerCamera();
-    this.updateRaycastPrompt();
+    this.lightsDirty = true;
+    this.updateRaycastPrompt(true);
     this.emitTelemetry(true);
   }
 
@@ -552,17 +598,33 @@ export class HouseEngine {
       sys.masterPower && sys.confessionSpotlight ? 2.4 : 0.12;
     this.built.tvMaterial.emissiveIntensity =
       sys.masterPower && sys.tvChannel !== 'off' ? 0.85 : 0.0;
+    this.lightsDirty = true;
   }
 
   /**
-   * Dynamically assign our 6 real-time PointLights to the 6 nearest lit rooms
-   * relative to whichever camera is currently rendering (player or CCTV).
+   * Dynamically assign our 4 real-time PointLights to the 4 nearest lit rooms
+   * relative to whichever camera is currently rendering, using a pre-allocated buffer
+   * and movement threshold to avoid per-frame allocations and redundant sorts.
    */
-  private updateDynamicRoomLights(referencePos: THREE.Vector3) {
-    const candidates: Array<{ distSq: number; pos: THREE.Vector3; color: string; power: number }> = [];
+  private updateDynamicRoomLights(referencePos: THREE.Vector3, force = false) {
+    if (
+      !force &&
+      !this.lightsDirty &&
+      Math.abs(referencePos.x - this.lastLightRefX) < 0.22 &&
+      Math.abs(referencePos.z - this.lastLightRefZ) < 0.22
+    ) {
+      return;
+    }
+    this.lastLightRefX = referencePos.x;
+    this.lastLightRefZ = referencePos.z;
+    this.lightsDirty = false;
+
+    const candidates = this.lightCandidates;
+    candidates.length = 0;
     const sys = this.systems;
 
-    for (const room of ROOMS) {
+    for (let i = 0; i < ROOMS.length; i++) {
+      const room = ROOMS[i];
       const cfg = sys.lights[room.id];
       const node = this.built.roomLights.get(room.id);
       if (!node || !sys.masterPower || !cfg.on || cfg.brightness <= 0) continue;
@@ -579,8 +641,8 @@ export class HouseEngine {
       if (c) {
         light.position.copy(c.pos);
         light.color.set(c.color);
-        light.intensity = 5.4 * c.power;
-        light.distance = 16.5;
+        light.intensity = 6.0 * c.power;
+        light.distance = 17.5;
       } else {
         light.intensity = 0;
       }
@@ -603,12 +665,16 @@ export class HouseEngine {
     this.playerCamera.rotation.x = this.pitch;
   }
 
-  private updateRaycastPrompt() {
+  private updateRaycastPrompt(force = false) {
     if (this.viewMode !== 'playing' || this.activePanel !== 'none') {
       this.currentPrompt = null;
       return;
     }
-    this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.playerCamera);
+    const now = performance.now();
+    if (!force && now - this.lastRaycastMs < 55) return;
+    this.lastRaycastMs = now;
+
+    this.raycaster.setFromCamera(_centerNdc, this.playerCamera);
     this.raycaster.far = 3.4;
     const hits = this.raycaster.intersectObjects(this.built.interactables, false);
     if (hits.length > 0) {
@@ -623,11 +689,19 @@ export class HouseEngine {
   private emitTelemetry(force = false) {
     const now = performance.now();
     if (!force && now - this.lastTelemetryTime < 120) return;
-    this.lastTelemetryTime = now;
     const room = getRoomAtPosition(this.player.x, this.player.z);
     const heldProp = this.heldPropId
       ? this.physicsProps.find((p) => p.id === this.heldPropId)?.label ?? null
       : null;
+    const inCab = isInsideElevatorCab(this.player.x, this.player.z) !== null;
+    const moving = this.elevatorRide !== null;
+    const promptId = this.currentPrompt?.id ?? '';
+
+    // Quantized signature prevents idle React re-renders when player stands still
+    const sig = `${Math.round(this.player.x * 20)}|${Math.round(this.player.z * 20)}|${Math.round(this.yaw * 25)}|${room.id}|${inCab ? 1 : 0}|${moving ? 1 : 0}|${this.player.crouching ? 1 : 0}|${heldProp ?? ''}|${this.pointerLocked ? 1 : 0}|${promptId}`;
+    if (!force && sig === this.lastTelemetrySig) return;
+    this.lastTelemetrySig = sig;
+    this.lastTelemetryTime = now;
 
     this.callbacks.onTelemetry({
       x: this.player.x,
@@ -637,8 +711,8 @@ export class HouseEngine {
       roomId: room.id,
       roomName: room.name,
       floor: room.floor ?? 1,
-      inElevatorCab: isInsideElevatorCab(this.player.x, this.player.z) !== null,
-      elevatorMoving: this.elevatorRide !== null,
+      inElevatorCab: inCab,
+      elevatorMoving: moving,
       crouching: this.player.crouching,
       holdingPropLabel: heldProp,
       pointerLocked: this.pointerLocked,
@@ -766,7 +840,7 @@ export class HouseEngine {
 
   private renderControlRoomMonitors() {
     const now = performance.now();
-    const interval = this.isSoftwareGl ? 750 : 180;
+    const interval = this.isSoftwareGl ? 850 : 220;
     if (now - this.lastMonitorUpdate < interval) return;
     this.lastMonitorUpdate = now;
 
@@ -780,12 +854,22 @@ export class HouseEngine {
     const rt = this.monitorTargets.get(mon.cameraId);
     if (!cam || !rt) return;
 
+    // Temporarily hide monitor screen meshes during offscreen render to avoid WebGL texture feedback loops
+    for (let i = 0; i < this.built.controlMonitors.length; i++) {
+      this.built.controlMonitors[i].mesh.visible = false;
+    }
+
     cam.aspect = 16 / 9;
     cam.updateProjectionMatrix();
-    this.updateDynamicRoomLights(cam.position);
+    this.updateDynamicRoomLights(cam.position, true);
     this.renderer.setRenderTarget(rt);
     this.renderer.render(this.scene, cam);
     this.renderer.setRenderTarget(null);
+
+    for (let i = 0; i < this.built.controlMonitors.length; i++) {
+      this.built.controlMonitors[i].mesh.visible = true;
+    }
+    this.lightsDirty = true;
   }
 
   private renderActiveView() {
@@ -825,7 +909,7 @@ export class HouseEngine {
           cam.rotation.y = def.baseYaw;
           cam.rotation.x = def.basePitch;
           cam.updateProjectionMatrix();
-          this.updateDynamicRoomLights(cam.position);
+          this.updateDynamicRoomLights(cam.position, true);
           this.renderer.setViewport(vx, vy, vw, vh);
           this.renderer.setScissor(vx, vy, vw, vh);
           this.renderer.render(this.scene, cam);
@@ -846,7 +930,7 @@ export class HouseEngine {
             0.35,
           );
           cam.updateProjectionMatrix();
-          this.updateDynamicRoomLights(cam.position);
+          this.updateDynamicRoomLights(cam.position, true);
           this.renderer.setViewport(0, 0, w, h);
           this.renderer.render(this.scene, cam);
         }
@@ -906,14 +990,59 @@ export class HouseEngine {
     }
   }
 
+  private getCachedActiveColliders() {
+    let mask = this.elevatorProgress < 0.35 ? 1 : 0;
+    let bit = 2;
+    this.built.doors.forEach((d, id) => {
+      this.doorProgressScratch[id] = d.openProgress;
+      if (d.openProgress <= 0.58) mask |= bit;
+      bit <<= 1;
+    });
+
+    if (mask !== this.cachedColliderMask) {
+      this.cachedColliderMask = mask;
+      const next = [
+        ...this.staticColliders,
+        ...buildDoorColliders(DOORS, this.doorProgressScratch),
+      ];
+      if (this.elevatorProgress < 0.35) {
+        next.push(_elevDoor1fCollider, _elevDoor2fCollider);
+      }
+      this.cachedActiveColliders = next;
+    }
+    return this.cachedActiveColliders;
+  }
+
+  private updateAdaptiveResolution(frameMs: number) {
+    if (this.isSoftwareGl || this.viewMode !== 'playing' || this.activePanel !== 'none') return;
+    if (frameMs > 120) return; // Ignore tab-switch spikes
+    this.avgFrameMs = this.avgFrameMs * 0.92 + frameMs * 0.08;
+    this.perfFrameCount++;
+    if (this.perfFrameCount < 45) return;
+    this.perfFrameCount = 0;
+
+    if (this.avgFrameMs > 23 && this.currentDpr > 0.85) {
+      this.currentDpr = Math.max(0.85, Number((this.currentDpr - 0.15).toFixed(2)));
+      this.renderer.setPixelRatio(this.currentDpr);
+    } else if (this.avgFrameMs < 13 && this.currentDpr < this.maxTargetDpr) {
+      this.currentDpr = Math.min(this.maxTargetDpr, Number((this.currentDpr + 0.1).toFixed(2)));
+      this.renderer.setPixelRatio(this.currentDpr);
+    }
+  }
+
   private tick = () => {
     if (this.disposed) return;
-    const rawDt = this.clock.getDelta();
+    const nowMs = performance.now();
+    const frameMs = Math.max(0, nowMs - this.lastFrameMs);
+    this.lastFrameMs = nowMs;
+    const rawDt = frameMs / 1000;
     const dt = Math.min(rawDt, 0.05);
     this.elapsed += dt;
 
+    this.updateAdaptiveResolution(frameMs);
+
     if (this.viewMode === 'playing' && this.activePanel === 'none') {
-      // Keyboard look turn (ArrowLeft / ArrowRight / Q / ArrowUp / ArrowDown) for smooth play without pointer lock
+      // Keyboard look turn (ArrowLeft / ArrowRight / ArrowUp / ArrowDown) for smooth play without pointer lock
       const turnSpeed = 1.9;
       if (this.keysHeld.has('ArrowLeft')) this.yaw += turnSpeed * dt;
       if (this.keysHeld.has('ArrowRight')) this.yaw -= turnSpeed * dt;
@@ -933,21 +1062,7 @@ export class HouseEngine {
       const sprint = this.keysHeld.has('ShiftLeft') || this.keysHeld.has('ShiftRight');
       const crouch = this.keysHeld.has('ControlLeft') || this.keysHeld.has('KeyV');
 
-      const doorProgressMap: Record<string, number> = {};
-      this.built.doors.forEach((d, id) => {
-        doorProgressMap[id] = d.openProgress;
-      });
-      const activeColliders = [
-        ...this.staticColliders,
-        ...buildDoorColliders(DOORS, doorProgressMap),
-      ];
-      // Block walking through closed brushed-steel 1F & 2F elevator doors
-      if (this.elevatorProgress < 0.35) {
-        activeColliders.push(
-          { id: 'elev_door_1f', minX: 12.9, maxX: 15.1, minZ: 5.54, maxZ: 5.78, minY: 0, maxY: 2.5 },
-          { id: 'elev_door_2f', minX: 31.5, maxX: 33.7, minZ: 5.54, maxZ: 5.78, minY: 0, maxY: 2.5 },
-        );
-      }
+      const activeColliders = this.getCachedActiveColliders();
 
       const stepRes = stepPlayerPhysics(
         this.player,
@@ -980,14 +1095,32 @@ export class HouseEngine {
       if (propRes.maxImpactSpeed > 1.3) {
         this.audio.playImpact(propRes.maxImpactSpeed);
       }
+      if (this.heldPropId || propRes.maxImpactSpeed > 0.1) {
+        this.shadowDirty = true;
+      }
 
       this.syncPlayerCamera();
-      this.updateRaycastPrompt();
+      this.updateRaycastPrompt(false);
       this.emitTelemetry(false);
     }
 
     if (this.viewMode !== 'paused') {
+      // Check if any door or elevator is actively animating to refresh baked shadows on demand
+      let anyDoorAnimating = this.elevatorRide !== null;
+      if (!anyDoorAnimating) {
+        this.built.doors.forEach((door) => {
+          if (Math.abs(door.openProgress - door.targetOpen) > 0.01) anyDoorAnimating = true;
+        });
+      }
+      if (anyDoorAnimating) this.shadowDirty = true;
       this.updateAnimations(dt, Math.min(rawDt, 0.25));
+    }
+
+    // Re-bake directional sun shadow map ONLY when something dynamic moved (throttled to ~11Hz)
+    if (!this.isSoftwareGl && this.shadowDirty && nowMs - this.lastShadowBakeMs >= 90) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.shadowDirty = false;
+      this.lastShadowBakeMs = nowMs;
     }
 
     this.renderActiveView();
@@ -1089,9 +1222,7 @@ export class HouseEngine {
   private handleResize = () => {
     const w = Math.max(this.container.clientWidth, 1);
     const h = Math.max(this.container.clientHeight, 1);
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2),
-    );
+    this.renderer.setPixelRatio(this.currentDpr);
     this.updateCameraProjection(w, h);
     this.renderer.setSize(w, h);
   };

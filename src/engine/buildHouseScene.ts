@@ -9,6 +9,7 @@ import {
   WALL_HEIGHT,
   WALL_THICKNESS,
 } from './houseLayout';
+import { optimizeStaticSceneMeshes } from './sceneOptimizer';
 import type { ProceduralTextureBank } from './textures';
 import type {
   DoorDef,
@@ -3147,6 +3148,45 @@ export function buildHouseScene(
     root.add(mesh);
     physicsMeshes.set(prop.id, mesh);
   }
+
+  // Batch all static opaque meshes by shared material into single GPU draw calls (10x+ draw call reduction!)
+  const dynamicRoots: THREE.Object3D[] = [
+    ...interactables,
+    elevatorLeftDoor,
+    elevatorRightDoor,
+    elevator2fLeftDoor,
+    elevator2fRightDoor,
+    saunaSteamGroup,
+    treadmillBelt,
+    faucetStream,
+    ...physicsMeshes.values(),
+  ];
+  const dynamicMaterials = new Set<THREE.Material>([
+    tvMaterial,
+    saunaEmberMat,
+    confessionRingMat,
+    ...alarmBeacons,
+  ]);
+  doors.forEach((d) => {
+    if (d.pivot.parent) dynamicRoots.push(d.pivot.parent);
+    dynamicRoots.push(d.pivot, d.lockLed);
+    if (d.secondaryLeaf) dynamicRoots.push(d.secondaryLeaf);
+    if (!Array.isArray(d.lockLed.material)) dynamicMaterials.add(d.lockLed.material);
+  });
+  roomLights.forEach((rl) => {
+    dynamicRoots.push(...rl.fixtureMeshes);
+    if (rl.switchLed) {
+      dynamicRoots.push(rl.switchLed);
+      if (!Array.isArray(rl.switchLed.material)) dynamicMaterials.add(rl.switchLed.material);
+    }
+    dynamicMaterials.add(rl.fixtureMat);
+  });
+  controlMonitors.forEach((mon) => {
+    dynamicRoots.push(mon.mesh);
+    dynamicMaterials.add(mon.material);
+  });
+
+  optimizeStaticSceneMeshes(root, dynamicRoots, dynamicMaterials, trackGeo);
 
   return {
     root,

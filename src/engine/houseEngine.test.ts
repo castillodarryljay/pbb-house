@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { optimizeStaticSceneMeshes } from './sceneOptimizer';
 import {
   CCTV_CAMERAS,
   DOORS,
@@ -209,4 +211,45 @@ test('Bath Rooms follow exact blueprint: central open alcove with inward-swingin
   assert.ok(Math.abs(bath1Door.angle - Math.PI / 2) < 1e-6);
   assert.ok(Math.abs(bath2Door.angle - Math.PI / 2) < 1e-6);
 });
+
+test('optimizeStaticSceneMeshes collapses repeated static meshes into single material batches while preserving dynamic objects', () => {
+  const root = new THREE.Group();
+  const sharedMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+  const dynamicMat = new THREE.MeshStandardMaterial({ color: 0xff0000 });
+
+  for (let i = 0; i < 20; i++) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), sharedMat);
+    m.position.set(i * 2, 0.5, 0);
+    root.add(m);
+  }
+
+  const interactiveDoor = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 0.1), sharedMat);
+  interactiveDoor.position.set(0, 1, 5);
+  root.add(interactiveDoor);
+
+  const glowingFixture = new THREE.Mesh(new THREE.BoxGeometry(1, 0.1, 1), dynamicMat);
+  root.add(glowingFixture);
+
+  const tracked: THREE.BufferGeometry[] = [];
+  const stats = optimizeStaticSceneMeshes(
+    root,
+    [interactiveDoor],
+    new Set([dynamicMat]),
+    (g) => {
+      tracked.push(g);
+      return g;
+    },
+  );
+
+  assert.equal(stats.mergedSourceMeshes, 20);
+  assert.equal(stats.createdBatches, 1);
+  assert.equal(stats.drawCallsSaved, 19);
+  assert.equal(root.children.includes(interactiveDoor), true);
+  assert.equal(root.children.includes(glowingFixture), true);
+  assert.equal(root.children.length, 3); // 1 merged static batch + 1 interactive door + 1 dynamic-material fixture
+  tracked.forEach((g) => g.dispose());
+  sharedMat.dispose();
+  dynamicMat.dispose();
+});
+
 

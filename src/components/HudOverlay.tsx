@@ -50,7 +50,7 @@ function readViewportProfile(): ViewportProfile {
   };
 }
 
-export const HudOverlay: React.FC<HudOverlayProps> = ({
+export const HudOverlay: React.FC<HudOverlayProps> = React.memo(({
   telemetry,
   systems,
   toastMessage,
@@ -560,4 +560,5 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       </div>
     </div>
   );
-};
+});
+
