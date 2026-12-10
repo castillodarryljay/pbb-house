@@ -5,6 +5,7 @@ import { buildHouseScene, type BuiltHouseScene } from './buildHouseScene';
 import {
   CCTV_CAMERAS,
   DOORS,
+  ELEVATOR_FLOOR_OFFSET_X,
   FURNITURE_COLLIDERS,
   HOUSE_WALLS,
   ROOMS,
@@ -12,6 +13,7 @@ import {
   buildDoorColliders,
   buildStaticWallColliders,
   getRoomAtPosition,
+  isInsideElevatorCab,
 } from './houseLayout';
 import {
   createInitialPhysicsProps,
@@ -30,6 +32,7 @@ import type {
   AppViewMode,
   CctvCameraDef,
   CctvUiState,
+  ElevatorFloor,
   HouseSystemsState,
   InteractPrompt,
   PhysicsPropState,
@@ -93,6 +96,12 @@ export class HouseEngine {
   private cctvState: CctvUiState;
   private elevatorOpen = false;
   private elevatorProgress = 0;
+  private elevatorRide: {
+    targetFloor: ElevatorFloor;
+    phase: 'closing' | 'moving' | 'opening';
+    phaseStartMs: number;
+    swapped: boolean;
+  } | null = null;
 
   private keysHeld = new Set<string>();
   private virtualForward = 0;
@@ -300,6 +309,7 @@ export class HouseEngine {
   }
 
   public toggleElevator() {
+    if (this.elevatorRide) return;
     if (this.systems.doorLocks.elevator) {
       this.audio.playDoorSound(false, true);
       this.callbacks.onToast('Elevator doors are locked from the Control Room.');
@@ -307,7 +317,63 @@ export class HouseEngine {
     }
     this.elevatorOpen = !this.elevatorOpen;
     this.audio.playElevatorChime();
-    this.callbacks.onToast(this.elevatorOpen ? 'Elevator doors opening' : 'Elevator doors closing');
+    this.callbacks.onToast(
+      this.elevatorOpen
+        ? 'Elevator doors opening — step inside to choose 1F or 2F Control Room'
+        : 'Elevator doors closing',
+    );
+  }
+
+  public rideElevatorTo(targetFloor: ElevatorFloor) {
+    if (this.elevatorRide) return;
+    if (this.systems.doorLocks.elevator) {
+      this.audio.playDoorSound(false, true);
+      this.callbacks.onToast('Elevator is locked from the Control Room.');
+      return;
+    }
+    if (targetFloor === '2F' && this.systems.doorLocks.control_room) {
+      this.audio.playDoorSound(false, true);
+      this.callbacks.onToast('2F Control Room access is locked.');
+      return;
+    }
+
+    const currentFloor: ElevatorFloor = this.player.x > 22 ? '2F' : '1F';
+    if (currentFloor === targetFloor) {
+      this.elevatorOpen = true;
+      this.audio.playElevatorChime();
+      this.callbacks.onToast(
+        `Already on ${targetFloor === '2F' ? '2F · Control Room' : '1F · Main House'} — opening doors`,
+      );
+      return;
+    }
+
+    // If triggered from outside the cab, step smoothly inside the current floor's cab first
+    if (!isInsideElevatorCab(this.player.x, this.player.z)) {
+      this.player.x = currentFloor === '2F' ? 32.6 : 14.0;
+      this.player.y = 0;
+      this.player.z = 4.25;
+      this.player.vx = 0;
+      this.player.vy = 0;
+      this.player.vz = 0;
+      this.yaw = Math.PI;
+      this.pitch = -0.04;
+    }
+
+    this.elevatorOpen = false;
+    this.audio.playDoorSound(false, false);
+    this.elevatorRide = {
+      targetFloor,
+      phase: this.elevatorProgress < 0.05 ? 'moving' : 'closing',
+      phaseStartMs: performance.now(),
+      swapped: false,
+    };
+    if (this.elevatorRide.phase === 'moving') {
+      this.audio.playElevatorRide(1.15);
+    }
+    this.callbacks.onToast(
+      `Elevator departing for ${targetFloor === '2F' ? '2F · Control Room' : '1F · Main House'}...`,
+    );
+    this.emitTelemetry(true);
   }
 
   public teleportToRoom(roomId: RoomId) {
@@ -322,6 +388,7 @@ export class HouseEngine {
     this.yaw = room.spawnPoint.yaw;
     this.pitch = -0.05;
     this.syncPlayerCamera();
+    this.updateRaycastPrompt();
     this.emitTelemetry(true);
   }
 
@@ -348,7 +415,14 @@ export class HouseEngine {
     }
 
     const prompt = this.currentPrompt;
-    if (!prompt) return;
+    if (!prompt) {
+      // Allow pressing E / Use anywhere inside the 1F or 2F elevator cab to open the Floor Selector
+      if (isInsideElevatorCab(this.player.x, this.player.z) && !this.elevatorRide) {
+        this.audio.playSwitchClick(true);
+        this.callbacks.onOpenPanel('elevator');
+      }
+      return;
+    }
 
     if (prompt.kind === 'door') {
       const door = this.built.doors.get(prompt.targetId);
@@ -384,8 +458,16 @@ export class HouseEngine {
         this.audio.playSwitchClick(true);
       }
     } else if (prompt.kind === 'system') {
-      if (prompt.targetId === 'elevator') {
-        this.toggleElevator();
+      if (prompt.targetId === 'elevator_panel') {
+        this.audio.playSwitchClick(true);
+        this.callbacks.onOpenPanel('elevator');
+      } else if (prompt.targetId === 'elevator') {
+        if (isInsideElevatorCab(this.player.x, this.player.z) || (this.elevatorOpen && this.elevatorProgress > 0.35)) {
+          this.audio.playSwitchClick(true);
+          this.callbacks.onOpenPanel('elevator');
+        } else {
+          this.toggleElevator();
+        }
       } else {
         this.audio.playSwitchClick(true);
         this.callbacks.onSystemAction(
@@ -508,9 +590,13 @@ export class HouseEngine {
   private syncPlayerCamera() {
     const bobAmp = this.player.grounded && Math.hypot(this.player.vx, this.player.vz) > 0.4 ? 0.032 : 0;
     const bobY = Math.sin(this.player.walkDistance * 2.9) * bobAmp;
+    const elevVibY =
+      this.elevatorRide?.phase === 'moving'
+        ? Math.sin((performance.now() - this.elevatorRide.phaseStartMs) * 0.032) * 0.008
+        : 0;
     this.playerCamera.position.set(
       this.player.x,
-      this.player.y + this.player.eyeHeight + bobY,
+      this.player.y + this.player.eyeHeight + bobY + elevVibY,
       this.player.z,
     );
     this.playerCamera.rotation.y = this.yaw;
@@ -550,6 +636,9 @@ export class HouseEngine {
       yaw: this.yaw,
       roomId: room.id,
       roomName: room.name,
+      floor: room.floor ?? 1,
+      inElevatorCab: isInsideElevatorCab(this.player.x, this.player.z) !== null,
+      elevatorMoving: this.elevatorRide !== null,
       crouching: this.player.crouching,
       holdingPropLabel: heldProp,
       pointerLocked: this.pointerLocked,
@@ -557,10 +646,10 @@ export class HouseEngine {
     });
   }
 
-  private updateAnimations(dt: number) {
+  private updateAnimations(dt: number, doorDt = dt) {
     // 1. Smooth Door Springs
     this.built.doors.forEach((door) => {
-      door.openProgress = THREE.MathUtils.damp(door.openProgress, door.targetOpen, 7.5, dt);
+      door.openProgress = THREE.MathUtils.damp(door.openProgress, door.targetOpen, 7.5, doorDt);
       if (door.def.kind === 'sliding_double' && door.secondaryLeaf) {
         const halfW = door.def.width * 0.5 - 0.03;
         const slide = door.openProgress * (halfW * 0.88);
@@ -572,15 +661,61 @@ export class HouseEngine {
       }
     });
 
-    // 2. Elevator Sliding Doors
+    // 2. Elevator Sliding Doors (1F & 2F twin assemblies) + Wall-Clock Multi-Floor Ride State Machine
+    if (this.elevatorRide) {
+      const nowMs = performance.now();
+      const phaseSec = (nowMs - this.elevatorRide.phaseStartMs) / 1000;
+      if (this.elevatorRide.phase === 'closing') {
+        this.elevatorOpen = false;
+        if (this.elevatorProgress < 0.05 || phaseSec >= 0.55) {
+          this.elevatorProgress = 0;
+          this.elevatorRide.phase = 'moving';
+          this.elevatorRide.phaseStartMs = nowMs;
+          this.audio.playElevatorRide(1.15);
+        }
+      } else if (this.elevatorRide.phase === 'moving') {
+        if (!this.elevatorRide.swapped && phaseSec >= 0.52) {
+          const shiftX =
+            this.elevatorRide.targetFloor === '2F'
+              ? ELEVATOR_FLOOR_OFFSET_X
+              : -ELEVATOR_FLOOR_OFFSET_X;
+          this.player.x += shiftX;
+          // Face the sliding elevator doors so the destination floor reveals directly ahead
+          this.yaw = Math.PI;
+          this.pitch = -0.04;
+          this.elevatorRide.swapped = true;
+          this.syncPlayerCamera();
+          this.emitTelemetry(true);
+        }
+        if (phaseSec >= 1.12) {
+          this.elevatorRide.phase = 'opening';
+          this.elevatorRide.phaseStartMs = nowMs;
+          this.elevatorOpen = true;
+          this.audio.playElevatorChime();
+          this.callbacks.onToast(
+            `Arrived at ${this.elevatorRide.targetFloor === '2F' ? '2F · Control Room' : '1F · Main House'}`,
+          );
+          this.emitTelemetry(true);
+        }
+      } else if (this.elevatorRide.phase === 'opening') {
+        if (this.elevatorProgress > 0.85 || phaseSec >= 0.65) {
+          this.elevatorProgress = 1;
+          this.elevatorRide = null;
+          this.emitTelemetry(true);
+        }
+      }
+    }
+
     this.elevatorProgress = THREE.MathUtils.damp(
       this.elevatorProgress,
       this.elevatorOpen ? 1 : 0,
-      5.5,
-      dt,
+      8.0,
+      doorDt,
     );
     this.built.elevatorLeftDoor.position.x = 13.48 - this.elevatorProgress * 0.86;
     this.built.elevatorRightDoor.position.x = 14.52 + this.elevatorProgress * 0.86;
+    this.built.elevator2fLeftDoor.position.x = 32.08 - this.elevatorProgress * 0.86;
+    this.built.elevator2fRightDoor.position.x = 33.12 + this.elevatorProgress * 0.86;
 
     // 3. Sauna Steam Rising Puffs
     if (this.systems.saunaSteam) {
@@ -635,9 +770,9 @@ export class HouseEngine {
     if (now - this.lastMonitorUpdate < interval) return;
     this.lastMonitorUpdate = now;
 
-    // Only update live 3D control room monitors when the player is near or inside Control Room
-    const distSq = (this.player.x - 4.0) ** 2 + (this.player.z - -6.8) ** 2;
-    if (distSq > 95) return;
+    // Only update live 3D control room monitors when the player is inside the 2F Control Room suite
+    const distSq = (this.player.x - 32.6) ** 2 + (this.player.z - 8.8) ** 2;
+    if (distSq > 110) return;
 
     const mon = this.built.controlMonitors[this.monitorCycleIdx % this.built.controlMonitors.length];
     this.monitorCycleIdx++;
@@ -806,6 +941,13 @@ export class HouseEngine {
         ...this.staticColliders,
         ...buildDoorColliders(DOORS, doorProgressMap),
       ];
+      // Block walking through closed brushed-steel 1F & 2F elevator doors
+      if (this.elevatorProgress < 0.35) {
+        activeColliders.push(
+          { id: 'elev_door_1f', minX: 12.9, maxX: 15.1, minZ: 5.54, maxZ: 5.78, minY: 0, maxY: 2.5 },
+          { id: 'elev_door_2f', minX: 31.5, maxX: 33.7, minZ: 5.54, maxZ: 5.78, minY: 0, maxY: 2.5 },
+        );
+      }
 
       const stepRes = stepPlayerPhysics(
         this.player,
@@ -845,7 +987,7 @@ export class HouseEngine {
     }
 
     if (this.viewMode !== 'paused') {
-      this.updateAnimations(dt);
+      this.updateAnimations(dt, Math.min(rawDt, 0.25));
     }
 
     this.renderActiveView();

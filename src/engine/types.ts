@@ -41,7 +41,11 @@ export interface RoomDef {
   /** Normalized position [0..1] on the attached blueprint JPEG for live overlay pins */
   blueprintPin: { u: number; v: number };
   outdoor?: boolean;
+  /** Floor level (1 = 1F Main House, 2 = 2F Control Room accessed via Elevator) */
+  floor?: 1 | 2;
 }
+
+export type ElevatorFloor = '1F' | '2F';
 
 export interface WallSegment {
   id: string;
@@ -141,7 +145,7 @@ export interface HouseSystemsState {
 }
 
 export type AppViewMode = 'title' | 'playing' | 'paused';
-export type ActivePanel = 'none' | 'control_room' | 'cctv' | 'blueprint';
+export type ActivePanel = 'none' | 'control_room' | 'cctv' | 'blueprint' | 'elevator';
 
 export interface CctvUiState {
   activeCameraId: string;
@@ -175,6 +179,9 @@ export interface PlayerTelemetry {
   yaw: number;
   roomId: RoomId;
   roomName: string;
+  floor: 1 | 2;
+  inElevatorCab: boolean;
+  elevatorMoving: boolean;
   crouching: boolean;
   holdingPropLabel: string | null;
   pointerLocked: boolean;

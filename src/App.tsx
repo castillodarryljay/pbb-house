@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BlueprintOverlay } from './components/BlueprintOverlay';
 import { CctvConsoleOverlay } from './components/CctvConsoleOverlay';
 import { ControlRoomModal } from './components/ControlRoomModal';
+import { ElevatorPanelModal } from './components/ElevatorPanelModal';
 import { HudOverlay } from './components/HudOverlay';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PauseModal } from './components/PauseModal';
@@ -44,6 +45,9 @@ const INITIAL_TELEMETRY: PlayerTelemetry = {
   yaw: ROOM_MAP.living.spawnPoint.yaw,
   roomId: 'living',
   roomName: 'Living Area',
+  floor: 1,
+  inElevatorCab: false,
+  elevatorMoving: false,
   crouching: false,
   holdingPropLabel: null,
   pointerLocked: false,
@@ -253,7 +257,7 @@ export default function App() {
     setViewMode('playing');
     setActivePanel('none');
     engineRef.current?.teleportToRoom('control_room');
-    showToast('Entered Control Room — press [E] at the desk or [L] / [C]');
+    showToast('2F Control Room — use the Elevator behind you to go down to 1F Main House');
   };
 
   const litCount = ROOMS.filter((r) => systems.masterPower && systems.lights[r.id]?.on).length;
@@ -351,8 +355,26 @@ export default function App() {
           systems={systems}
           onClose={() => setActivePanel('none')}
           onTeleportToRoom={(roomId) => engineRef.current?.teleportToRoom(roomId)}
+          onRideToControlRoom={() => {
+            setActivePanel('none');
+            engineRef.current?.rideElevatorTo('2F');
+          }}
           onOpenCctvCamera={(camId) => handleOpenPanel('cctv', camId)}
           onToggleRoomLight={handleToggleRoomLight}
+        />
+      )}
+
+      {viewMode === 'playing' && activePanel === 'elevator' && (
+        <ElevatorPanelModal
+          currentFloor={telemetry.floor === 2 ? '2F' : '1F'}
+          elevatorLocked={systems.doorLocks.elevator}
+          controlRoomLocked={systems.doorLocks.control_room}
+          onSelectFloor={(floor) => {
+            setActivePanel('none');
+            engineRef.current?.rideElevatorTo(floor);
+          }}
+          onToggleDoors={() => engineRef.current?.toggleElevator()}
+          onClose={() => setActivePanel('none')}
         />
       )}
 

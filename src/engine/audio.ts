@@ -141,6 +141,44 @@ export class HouseAudioEngine {
     });
   }
 
+  public playElevatorRide(durationSec = 1.35) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const oscSub = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(64, now);
+    osc.frequency.linearRampToValueAtTime(92, now + durationSec * 0.35);
+    osc.frequency.linearRampToValueAtTime(86, now + durationSec * 0.78);
+    osc.frequency.linearRampToValueAtTime(52, now + durationSec);
+
+    oscSub.type = 'sine';
+    oscSub.frequency.setValueAtTime(42, now);
+    oscSub.frequency.linearRampToValueAtTime(56, now + durationSec * 0.5);
+    oscSub.frequency.linearRampToValueAtTime(38, now + durationSec);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(220, now);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.055, now + 0.18);
+    gain.gain.setValueAtTime(0.05, now + Math.max(0.25, durationSec - 0.22));
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + durationSec);
+
+    osc.connect(filter);
+    oscSub.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    oscSub.start(now);
+    osc.stop(now + durationSec + 0.05);
+    oscSub.stop(now + durationSec + 0.05);
+  }
+
   public playCctvSwitch() {
     const ctx = this.ensureContext();
     if (!ctx) return;

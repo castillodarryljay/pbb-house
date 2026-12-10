@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CCTV_CAMERAS,
   DOORS,
+  ELEVATOR_FLOOR_OFFSET_X,
   FURNITURE_COLLIDERS,
   HOUSE_WALLS,
   ROOMS,
@@ -10,6 +11,7 @@ import {
   buildDoorColliders,
   buildStaticWallColliders,
   getRoomAtPosition,
+  isInsideElevatorCab,
 } from './houseLayout';
 import {
   createInitialPhysicsProps,
@@ -158,5 +160,27 @@ test('all 14 CCTV cameras mathematically aim toward their room lookTarget (never
       dot > 0.999,
       `${cam.code} (${cam.name}) forward vector must align with lookTarget (dot=${dot.toFixed(4)})`,
     );
+  }
+});
+
+test('Control Room lives on 2F Elevator Floor, main map has 15 rooms, and 1F/2F elevator cabs are walk-in and collision-free', () => {
+  const mainFloorRooms = ROOMS.filter((r) => (r.floor ?? 1) === 1);
+  assert.equal(mainFloorRooms.length, 15);
+  assert.equal(mainFloorRooms.some((r) => r.id === 'control_room'), false);
+  assert.equal(ROOM_MAP.control_room.floor, 2);
+
+  // Verify 1F & 2F walk-in elevator cabs are aligned by exact ELEVATOR_FLOOR_OFFSET_X and collision-free
+  assert.equal(isInsideElevatorCab(14.0, 4.2), '1F');
+  assert.equal(isInsideElevatorCab(14.0 + ELEVATOR_FLOOR_OFFSET_X, 4.2), '2F');
+
+  const staticCols = [...buildStaticWallColliders(HOUSE_WALLS), ...FURNITURE_COLLIDERS];
+  for (const [cx, cz] of [
+    [14.0, 4.2],
+    [14.0 + ELEVATOR_FLOOR_OFFSET_X, 4.2],
+    [0.6, 7.5], // Encircled corridor_east wall segment (z=4.0..9.6) must be open!
+  ]) {
+    const res = resolveCircleVsAabbs(cx, cz, 0.34, staticCols, 0);
+    const drift = Math.hypot(res.x - cx, res.z - cz);
+    assert.ok(drift < 0.05, `Expected (${cx}, ${cz}) to be open and collision-free (drift=${drift.toFixed(3)})`);
   }
 });

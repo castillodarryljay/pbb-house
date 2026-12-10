@@ -51,6 +51,8 @@ export interface BuiltHouseScene {
   tvMaterial: THREE.MeshStandardMaterial;
   elevatorLeftDoor: THREE.Mesh;
   elevatorRightDoor: THREE.Mesh;
+  elevator2fLeftDoor: THREE.Mesh;
+  elevator2fRightDoor: THREE.Mesh;
   saunaEmberMat: THREE.MeshStandardMaterial;
   saunaSteamGroup: THREE.Group;
   treadmillBelt: THREE.Mesh;
@@ -911,7 +913,7 @@ export function buildHouseScene(
     { roomId: 'girls_bedroom', x: -1.94, z: 3.35, rotY: -Math.PI / 2 },
     { roomId: 'boys_bedroom', x: -1.94, z: -1.75, rotY: -Math.PI / 2 },
     { roomId: 'storage', x: -1.94, z: -9.25, rotY: -Math.PI / 2 },
-    { roomId: 'control_room', x: 0.74, z: -7.75, rotY: Math.PI / 2 },
+    { roomId: 'control_room', x: 30.85, z: 5.56, rotY: 0 },
     { roomId: 'confession', x: 0.74, z: -13.6, rotY: Math.PI / 2 },
     { roomId: 'activity', x: 0.55, z: -16.14, rotY: Math.PI },
     { roomId: 'bathrooms', x: 1.55, z: 6.06, rotY: Math.PI },
@@ -992,12 +994,8 @@ export function buildHouseScene(
     panel.rotation.y = Math.PI / 2;
     root.add(panel);
   }
-  // East Corridor mural strips (cleanly positioned between door openings!)
-  const eastCorStrips: Array<[number, number]> = [
-    [-13.8, -7.6],
-    [-3.8, 4.1],
-    [6.1, 9.4],
-  ];
+  // East Corridor mural strip (continuous from Confession Door to Bath Hall z=4.0 — encircled wall & 1F Control Room removed!)
+  const eastCorStrips: Array<[number, number]> = [[-13.8, 3.85]];
   for (const [zA, zB] of eastCorStrips) {
     const len = zB - zA;
     const panel = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(len, 3.1)), corMuralMat);
@@ -1131,11 +1129,6 @@ export function buildHouseScene(
   const livingGiantEye = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.15, 2.02)), pbbEyeMat);
   livingGiantEye.position.set(4.9, 1.85, 9.82);
   root.add(livingEyeHalo, livingGiantEye);
-
-  // Cobalt-Blue Perforated Grid Accent Panel flanking east of the pegboard (video 00:24–00:25)
-  const livingBlueGridN = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 3.3, 0.08)), blueGridMat);
-  livingBlueGridN.position.set(9.7, 1.65, 9.74);
-  root.add(livingBlueGridN);
 
   // Colorful Multi-Stripe Woven Area Rug under Yellow Sofa & Coffee Table (video 00:18, 00:25)
   const stripedRugMat = trackMat(
@@ -1539,19 +1532,8 @@ export function buildHouseScene(
     }),
   );
 
-  // Warm wood vestibule cladding around the elevator doors
-  const elevFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.34, 2.58, 0.22)), brushedSteelMat);
-  elevFrame.position.set(14.0, 1.29, 5.56);
-  root.add(elevFrame);
-
-  const elevLeafGeo = trackGeo(new THREE.BoxGeometry(1.02, 2.42, 0.08));
-  const elevatorLeftDoor = new THREE.Mesh(elevLeafGeo, brushedSteelMat);
-  elevatorLeftDoor.position.set(13.48, 1.21, 5.66);
-  const elevatorRightDoor = new THREE.Mesh(elevLeafGeo, brushedSteelMat);
-  elevatorRightDoor.position.set(14.52, 1.21, 5.66);
-  root.add(elevatorLeftDoor, elevatorRightDoor);
-
-  // Iconic Silver/Metallic Embossed 2025 PBB Eye SPLIT across the Left and Right Elevator Doors (video 00:00–00:03, 00:16!)
+  // Reusable Walk-In Elevator Assembly (identical twin cabins on 1F Main House & 2F Control Room!)
+  const elevLeafGeo = trackGeo(new THREE.BoxGeometry(1.05, 2.42, 0.08));
   const leftEyeGeo = trackGeo(new THREE.PlaneGeometry(0.84, 1.08));
   const leftUv = leftEyeGeo.attributes.uv;
   for (let i = 0; i < leftUv.count; i++) {
@@ -1577,20 +1559,193 @@ export function buildHouseScene(
     }),
   );
 
-  const elevEyeLeft = new THREE.Mesh(leftEyeGeo, elevEyeMat);
-  elevEyeLeft.position.set(0.09, 0.12, 0.048);
-  elevatorLeftDoor.add(elevEyeLeft);
+  const cabMirrorMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xdbe8f5,
+      roughness: 0.06,
+      metalness: 0.94,
+    }),
+  );
+  const cabFloorMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x202733,
+      roughness: 0.32,
+      metalness: 0.25,
+    }),
+  );
+  const cabWallPanelMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x8b95a5,
+      roughness: 0.34,
+      metalness: 0.72,
+    }),
+  );
+  const cabLedMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xfff8e6,
+      emissive: 0xffe4a8,
+      emissiveIntensity: 2.0,
+    }),
+  );
+  const cabPanelBtn1Mat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xfacc15,
+      emissiveIntensity: 1.4,
+    }),
+  );
+  const cabPanelBtn2Mat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 1.6,
+    }),
+  );
 
-  const elevEyeRight = new THREE.Mesh(rightEyeGeo, elevEyeMat);
-  elevEyeRight.position.set(-0.09, 0.12, 0.048);
-  elevatorRightDoor.add(elevEyeRight);
+  const buildElevatorAssembly = (centerX: number, floorBadgeText: string, floorId: '1F' | '2F') => {
+    // Open hollow brushed-steel door portal frame (so player walks cleanly inside when doors open!)
+    const jambL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.16, 2.52, 0.26)), brushedSteelMat);
+    jambL.position.set(centerX - 1.12, 1.26, 5.56);
+    const jambR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.16, 2.52, 0.26)), brushedSteelMat);
+    jambR.position.set(centerX + 1.12, 1.26, 5.56);
+    const header = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.4, 0.16, 0.26)), brushedSteelMat);
+    header.position.set(centerX, 2.52, 5.56);
+    root.add(jambL, jambR, header);
 
-  // Dark interior cab backdrop behind elevator doors
-  const elevCabBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.15, 2.45, 0.12)), darkMetalMat);
-  elevCabBack.position.set(14.0, 1.225, 5.48);
-  root.add(elevCabBack);
+    // Digital LED Floor Sign above exterior elevator doors
+    const signTex = makeSignTexture(floorBadgeText, '#0b1220', floorId === '2F' ? '#38bdf8' : '#facc15');
+    disposables.push(signTex);
+    const outerSign = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(1.18, 0.26)),
+      trackMat(
+        new THREE.MeshStandardMaterial({
+          map: signTex,
+          emissive: 0xffffff,
+          emissiveMap: signTex,
+          emissiveIntensity: 0.75,
+        }),
+      ),
+    );
+    outerSign.position.set(centerX, 2.74, 5.66);
+    root.add(outerSign);
 
-  // Bold Curved Golden-Yellow Archway & Ceiling Soffit Canopy over the Elevator Vestibule! (video 00:15–00:16!)
+    // Sliding brushed-steel doors with split silver 2025 PBB Eye
+    const leftDoor = new THREE.Mesh(elevLeafGeo, brushedSteelMat);
+    leftDoor.position.set(centerX - 0.52, 1.21, 5.66);
+    const rightDoor = new THREE.Mesh(elevLeafGeo, brushedSteelMat);
+    rightDoor.position.set(centerX + 0.52, 1.21, 5.66);
+    root.add(leftDoor, rightDoor);
+
+    const eyeL = new THREE.Mesh(leftEyeGeo, elevEyeMat);
+    eyeL.position.set(0.09, 0.12, 0.048);
+    leftDoor.add(eyeL);
+    const eyeR = new THREE.Mesh(rightEyeGeo, elevEyeMat);
+    eyeR.position.set(-0.09, 0.12, 0.048);
+    rightDoor.add(eyeR);
+
+    // Walk-In Cabin Floor, Stainless Interior Panels, Mirror, Chrome Handrails & Recessed LED Ceiling
+    const cabFloor = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.68, 0.04, 2.66)), cabFloorMat);
+    cabFloor.position.set(centerX, 0.02, 4.14);
+    cabFloor.receiveShadow = true;
+    root.add(cabFloor);
+
+    const cabBackPanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.58, 2.95, 0.06)), cabWallPanelMat);
+    cabBackPanel.position.set(centerX, 1.5, 2.95);
+    const cabMirror = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.92, 1.35)), cabMirrorMat);
+    cabMirror.position.set(centerX, 1.72, 2.99);
+    const cabLeftPanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 2.95, 2.45)), cabWallPanelMat);
+    cabLeftPanel.position.set(centerX - 1.27, 1.5, 4.18);
+    const cabRightPanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 2.95, 2.45)), cabWallPanelMat);
+    cabRightPanel.position.set(centerX + 1.27, 1.5, 4.18);
+    root.add(cabBackPanel, cabMirror, cabLeftPanel, cabRightPanel);
+
+    // Chrome Handrails inside Elevator Cabin
+    const railBack = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 2.1, 10)), brushedSteelMat);
+    railBack.rotation.z = Math.PI / 2;
+    railBack.position.set(centerX, 0.94, 3.08);
+    const railL = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 1.85, 10)), brushedSteelMat);
+    railL.rotation.x = Math.PI / 2;
+    railL.position.set(centerX - 1.15, 0.94, 4.12);
+    const railR = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 1.85, 10)), brushedSteelMat);
+    railR.rotation.x = Math.PI / 2;
+    railR.position.set(centerX + 1.15, 0.94, 4.12);
+    root.add(railBack, railL, railR);
+
+    // Recessed Cabin Ceiling Light Panel
+    const cabCeiling = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.62, 0.08, 2.55)), darkMetalMat);
+    cabCeiling.position.set(centerX, 2.96, 4.14);
+    const cabLightBox = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.75, 0.04, 1.65)), cabLedMat);
+    cabLightBox.position.set(centerX, 2.91, 4.14);
+    root.add(cabCeiling, cabLightBox);
+
+    // Inside-Cab Digital Floor Display above the interior doors
+    const innerSignTex = makeSignTexture('1F HOUSE  |  2F CONTROL', '#0b1220', '#38bdf8');
+    disposables.push(innerSignTex);
+    const innerSign = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(1.22, 0.24)),
+      trackMat(
+        new THREE.MeshStandardMaterial({
+          map: innerSignTex,
+          emissive: 0xffffff,
+          emissiveMap: innerSignTex,
+          emissiveIntensity: 0.85,
+        }),
+      ),
+    );
+    innerSign.position.set(centerX, 2.68, 5.42);
+    innerSign.rotation.y = Math.PI;
+    root.add(innerSign);
+
+    // Inside-Cab Tactile Floor Control Panel (Right wall of cab — press [E] to pick 1F or 2F!)
+    const cabBtnPlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.62, 0.34)), darkMetalMat);
+    cabBtnPlate.position.set(centerX + 1.22, 1.32, 4.78);
+    const cabBtn2F = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.048, 0.048, 0.03, 14)), cabPanelBtn2Mat);
+    cabBtn2F.rotation.z = Math.PI / 2;
+    cabBtn2F.position.set(centerX + 1.18, 1.44, 4.78);
+    const cabBtn1F = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.048, 0.048, 0.03, 14)), cabPanelBtn1Mat);
+    cabBtn1F.rotation.z = Math.PI / 2;
+    cabBtn1F.position.set(centerX + 1.18, 1.24, 4.78);
+    root.add(cabBtnPlate, cabBtn2F, cabBtn1F);
+
+    const floorPrompt = {
+      id: `sys_elevator_panel_${floorId}`,
+      label: 'Elevator Floor Panel (1F / 2F)',
+      actionHint: 'Select Floor',
+      kind: 'system' as const,
+      targetId: 'elevator_panel',
+    };
+    registerInteractable(cabBtnPlate, floorPrompt);
+    registerInteractable(cabBtn2F, floorPrompt);
+    registerInteractable(cabBtn1F, floorPrompt);
+
+    // Outside Call Button Panel next to Elevator Doors
+    const callPanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.18, 0.36, 0.05)), brushedSteelMat);
+    callPanel.position.set(centerX + 1.36, 1.25, 5.62);
+    const callLed = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.032, 0.032, 0.03, 12)), cabPanelBtn2Mat);
+    callLed.rotation.x = Math.PI / 2;
+    callLed.position.set(centerX + 1.36, 1.25, 5.65);
+    root.add(callPanel, callLed);
+
+    const doorPrompt = {
+      id: `sys_elevator_${floorId}`,
+      label: `Elevator (${floorId})`,
+      actionHint: 'Open Doors / Select Floor',
+      kind: 'system' as const,
+      targetId: 'elevator',
+    };
+    registerInteractable(callPanel, doorPrompt);
+    registerInteractable(leftDoor, doorPrompt);
+    registerInteractable(rightDoor, doorPrompt);
+
+    return { leftDoor, rightDoor };
+  };
+
+  // Build 1F Main House Walk-In Elevator
+  const elev1F = buildElevatorAssembly(14.0, '1F · MAIN HOUSE', '1F');
+  const elevatorLeftDoor = elev1F.leftDoor;
+  const elevatorRightDoor = elev1F.rightDoor;
+
+  // Bold Curved Golden-Yellow Archway & Ceiling Soffit Canopy over the 1F Elevator Vestibule! (video 00:15–00:16!)
   const elevCanopy = new THREE.Mesh(
     trackGeo(new THREE.CylinderGeometry(2.25, 2.25, 0.52, 24, 1, false, -Math.PI / 2, Math.PI)),
     elevGoldMat,
@@ -1629,25 +1784,6 @@ export function buildHouseScene(
   elevRug.position.set(14.0, 0.018, 7.6);
   elevRug.receiveShadow = true;
   root.add(elevRug);
-
-  // Call Button Panel next to Elevator
-  const callPanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.18, 0.36, 0.05)), brushedSteelMat);
-  callPanel.position.set(15.32, 1.25, 5.62);
-  registerInteractable(callPanel, {
-    id: 'sys_elevator',
-    label: 'Elevator Entrance Doors',
-    actionHint: 'Call / Toggle Doors',
-    kind: 'system',
-    targetId: 'elevator',
-  });
-  registerInteractable(elevatorLeftDoor, {
-    id: 'sys_elevator',
-    label: 'Elevator Entrance Doors',
-    actionHint: 'Open / Close Elevator',
-    kind: 'system',
-    targetId: 'elevator',
-  });
-  root.add(callPanel);
 
   // Tall Lush Indoor Ficus / Palm Trees tucked beside the Elevator Vestibule (video 00:15–00:16!)
   const palmLeft = createPottedPalm(plantPotMat, soilMat, leafMat);
@@ -2374,76 +2510,100 @@ export function buildHouseScene(
   root.add(blueCart, darkLocker);
 
   // =========================================================================
-  // 15. CONTROL ROOM (User-Requested Master Operations & Live CCTV Wall!)
+  // 15. 2F CONTROL ROOM SUITE (Dedicated Elevator Floor — Master Operations & Live 4-Screen CCTV Wall!)
   // =========================================================================
-  // Sign outside Control Room in Main Corridor
-  const ctlSignTex = makeSignTexture('CONTROL ROOM', '#0f172a', '#38bdf8');
+  // Matching 2F Walk-In Elevator Assembly directly connected to the North wall of the 2F Control Room!
+  const elev2F = buildElevatorAssembly(32.6, '2F · CONTROL ROOM', '2F');
+  const elevator2fLeftDoor = elev2F.leftDoor;
+  const elevator2fRightDoor = elev2F.rightDoor;
+
+  // Broadcast Studio Header Sign & Glowing PBB Eye Logo above the South Video Wall
+  const ctlSignTex = makeSignTexture('PBB CONTROL ROOM · 2F', '#0b1220', '#38bdf8');
   disposables.push(ctlSignTex);
   const ctlSign = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(1.15, 0.28)),
+    trackGeo(new THREE.PlaneGeometry(2.4, 0.38)),
     trackMat(
       new THREE.MeshStandardMaterial({
         map: ctlSignTex,
         emissive: 0xffffff,
         emissiveMap: ctlSignTex,
-        emissiveIntensity: 0.85,
+        emissiveIntensity: 0.9,
       }),
     ),
   );
-  ctlSign.position.set(0.47, 2.58, -6.8);
-  ctlSign.rotation.y = -Math.PI / 2;
+  ctlSign.position.set(32.6, 2.98, 12.18);
+  ctlSign.rotation.y = Math.PI;
   root.add(ctlSign);
 
-  // Curved / Angled Broadcast Operations Console Desk
+  const ctl2fEye = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.15, 0.74)), pbbEyeMat);
+  ctl2fEye.position.set(28.18, 2.1, 8.9);
+  ctl2fEye.rotation.y = Math.PI / 2;
+  root.add(ctl2fEye);
+
+  // Subtle cyan LED perimeter cove strips along the 2F Control Room ceiling edges
+  const ctlAccentStripMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 1.35,
+    }),
+  );
+  for (const lx of [28.25, 36.95]) {
+    const strip = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.05, 6.4)), ctlAccentStripMat);
+    strip.position.set(lx, 3.28, 8.9);
+    root.add(strip);
+  }
+
+  // Broadcast Operations Console Desk centered in 2F Control Room facing South Video Wall!
   const deskGroup = new THREE.Group();
-  deskGroup.position.set(4.85, 0, -6.8);
+  deskGroup.position.set(32.6, 0, 9.4);
   root.add(deskGroup);
 
-  const deskMain = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.4, 0.84, 3.6)), darkMetalMat);
+  const deskMain = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.75, 0.84, 1.38)), darkMetalMat);
   deskMain.position.y = 0.42;
   deskMain.castShadow = true;
   deskMain.receiveShadow = true;
   deskGroup.add(deskMain);
 
   const deskTop = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.56, 0.06, 3.74)),
+    trackGeo(new THREE.BoxGeometry(3.92, 0.06, 1.54)),
     trackMat(new THREE.MeshStandardMaterial({ color: 0x263142, roughness: 0.26, metalness: 0.55 })),
   );
   deskTop.position.y = 0.86;
   deskGroup.add(deskTop);
 
-  // Illuminated Lighting & Systems Control Panel (Left Wing of Desk)
+  // Illuminated Lighting & Systems Control Panel (Left Wing of Desk when facing South)
   const lightDeck = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.62, 0.12, 1.35)),
+    trackGeo(new THREE.BoxGeometry(1.38, 0.12, 0.62)),
     trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x111827,
         emissive: 0x0284c7,
-        emissiveIntensity: 0.55,
+        emissiveIntensity: 0.6,
         roughness: 0.3,
       }),
     ),
   );
-  lightDeck.position.set(-0.22, 0.94, 0.85);
-  lightDeck.rotation.z = 0.24;
+  lightDeck.position.set(0.9, 0.94, -0.2);
+  lightDeck.rotation.x = -0.24;
   deskGroup.add(lightDeck);
 
   // Physical glowing indicator buttons on the Control Room Lighting Deck
   const btnColors = [0x38bdf8, 0x22c55e, 0xfacc15, 0xf97316, 0xef4444];
   for (let i = 0; i < 10; i++) {
-    const col = i % 2;
-    const row = Math.floor(i / 2);
+    const row = i % 2;
+    const col = Math.floor(i / 2);
     const btn = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.08, 0.04, 0.14)),
+      trackGeo(new THREE.BoxGeometry(0.14, 0.04, 0.08)),
       trackMat(
         new THREE.MeshStandardMaterial({
-          color: btnColors[row],
-          emissive: btnColors[row],
+          color: btnColors[col],
+          emissive: btnColors[col],
           emissiveIntensity: 1.4,
         }),
       ),
     );
-    btn.position.set(-0.34 + col * 0.2, 1.0 + col * 0.04, 0.36 + row * 0.24);
+    btn.position.set(0.42 + col * 0.24, 1.0 + row * 0.04, -0.32 + row * 0.2);
     deskGroup.add(btn);
   }
   registerInteractable(lightDeck, {
@@ -2454,20 +2614,20 @@ export function buildHouseScene(
     targetId: 'control_room',
   });
 
-  // Illuminated CCTV Switching Console (Right Wing of Desk)
+  // Illuminated CCTV Switching Console (Right Wing of Desk when facing South)
   const cctvDeck = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.62, 0.12, 1.35)),
+    trackGeo(new THREE.BoxGeometry(1.38, 0.12, 0.62)),
     trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x111827,
         emissive: 0x10b981,
-        emissiveIntensity: 0.5,
+        emissiveIntensity: 0.55,
         roughness: 0.3,
       }),
     ),
   );
-  cctvDeck.position.set(-0.22, 0.94, -0.85);
-  cctvDeck.rotation.z = 0.24;
+  cctvDeck.position.set(-0.9, 0.94, -0.2);
+  cctvDeck.rotation.x = -0.24;
   deskGroup.add(cctvDeck);
   registerInteractable(cctvDeck, {
     id: 'desk_cctv',
@@ -2477,34 +2637,33 @@ export function buildHouseScene(
     targetId: 'cctv',
   });
 
-  // 4 Live 3D Wall-Mounted CCTV Monitors facing West toward the operator!
+  // 4 Live 3D Wall-Mounted CCTV Monitors on South Wall (z = 12.16) facing North toward the operator & elevator!
   const controlMonitors: ControlMonitorMesh[] = [];
   const monitorCamIds = ['cam_living', 'cam_confession', 'cam_activity_north', 'cam_corridor'];
   const monitorPositions = [
-    { z: -1.15, y: 2.15 },
-    { z: 1.15, y: 2.15 },
-    { z: -1.15, y: 1.32 },
-    { z: 1.15, y: 1.32 },
+    { x: -1.18, y: 2.18 },
+    { x: 1.18, y: 2.18 },
+    { x: -1.18, y: 1.28 },
+    { x: 1.18, y: 1.28 },
   ];
 
-  // Video wall mounting frame on East Wall of Control Room (x = 7.15)
   const videoWallBacking = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.14, 2.1, 4.7)),
+    trackGeo(new THREE.BoxGeometry(5.0, 2.15, 0.14)),
     darkMetalMat,
   );
-  videoWallBacking.position.set(7.16, 1.75, -6.8);
+  videoWallBacking.position.set(32.6, 1.74, 12.22);
   root.add(videoWallBacking);
 
   monitorCamIds.forEach((camId, idx) => {
     const mp = monitorPositions[idx];
-    const bezel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.78, 1.38)), darkMetalMat);
-    bezel.position.set(7.08, mp.y, -6.8 + mp.z);
+    const bezel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.44, 0.8, 0.08)), darkMetalMat);
+    bezel.position.set(32.6 + mp.x, mp.y, 12.13);
     root.add(bezel);
 
     const screenMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    const screen = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.3, 0.72)), screenMat);
-    screen.position.set(7.03, mp.y, -6.8 + mp.z);
-    screen.rotation.y = -Math.PI / 2;
+    const screen = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.36, 0.74)), screenMat);
+    screen.position.set(32.6 + mp.x, mp.y, 12.08);
+    screen.rotation.y = Math.PI;
     registerInteractable(screen, {
       id: `monitor_${camId}`,
       label: `Live Monitor (${camId.replace('cam_', '').toUpperCase()})`,
@@ -2516,29 +2675,25 @@ export function buildHouseScene(
     controlMonitors.push({ cameraId: camId, mesh: screen, material: screenMat });
   });
 
-  // Server Racks flanking North & South sides of Control Room
-  for (const sz of [-9.45, -4.15]) {
-    const rackCabinet = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.95, 2.35, 0.75)), darkMetalMat);
-    rackCabinet.position.set(6.4, 1.175, sz);
-    root.add(rackCabinet);
-    const ledStrip = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.05, 1.8, 0.08)),
-      trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0x38bdf8,
-          emissive: 0x38bdf8,
-          emissiveIntensity: 1.5,
-        }),
-      ),
-    );
-    ledStrip.position.set(5.9, 1.2, sz);
-    root.add(ledStrip);
+  // Server Racks flanking West & East walls of 2F Control Room
+  for (const sx of [28.75, 36.45]) {
+    for (const sz of [7.6, 10.6]) {
+      const rackCabinet = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.75, 2.38, 0.95)), darkMetalMat);
+      rackCabinet.position.set(sx, 1.19, sz);
+      root.add(rackCabinet);
+      const ledStrip = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.05, 1.82, 0.08)),
+        ctlAccentStripMat,
+      );
+      ledStrip.position.set(sx + (sx < 32 ? 0.39 : -0.39), 1.2, sz);
+      root.add(ledStrip);
+    }
   }
 
-  // Operator Ergonomic Swivel Chair
+  // Operator Ergonomic Swivel Chair facing South Desk & Video Wall
   const opChair = createArmchair(charcoalFabricMat, darkMetalMat);
-  opChair.position.set(3.45, 0, -6.8);
-  opChair.rotation.y = Math.PI / 2;
+  opChair.position.set(32.6, 0, 8.15);
+  opChair.rotation.y = Math.PI;
   root.add(opChair);
 
   // =========================================================================
@@ -2851,6 +3006,8 @@ export function buildHouseScene(
     tvMaterial,
     elevatorLeftDoor,
     elevatorRightDoor,
+    elevator2fLeftDoor,
+    elevator2fRightDoor,
     saunaEmberMat,
     saunaSteamGroup,
     treadmillBelt,

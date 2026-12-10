@@ -78,15 +78,16 @@ export const ROOMS: RoomDef[] = [
     id: 'elevator',
     name: 'Elevator Entrance',
     shortName: 'Elevator',
-    bounds: { minX: 11.6, maxX: 16.4, minZ: 5.4, maxZ: 9.6 },
+    bounds: { minX: 11.6, maxX: 16.4, minZ: 2.8, maxZ: 9.6 },
     ceilingHeight: WALL_HEIGHT,
     floorMaterial: 'oak',
     wallColor: 0xe6a818,
     accentColor: 0xf5b81d,
     defaultLightColor: '#fff5d6',
     defaultBrightness: 0.95,
-    spawnPoint: { x: 13.9, z: 8.6, yaw: 0.0 },
+    spawnPoint: { x: 13.9, z: 8.4, yaw: 0.0 },
     blueprintPin: { u: 0.86, v: 0.71 },
+    floor: 1,
   },
   {
     id: 'bathrooms',
@@ -189,17 +190,18 @@ export const ROOMS: RoomDef[] = [
   },
   {
     id: 'control_room',
-    name: 'Control Room',
-    shortName: 'Control',
-    bounds: { minX: 0.6, maxX: 7.4, minZ: -10.0, maxZ: -3.6 },
+    name: 'Control Room (2F)',
+    shortName: 'Control 2F',
+    bounds: { minX: 28.0, maxX: 37.2, minZ: 2.8, maxZ: 12.4 },
     ceilingHeight: WALL_HEIGHT,
     floorMaterial: 'control_tile',
-    wallColor: 0x202733,
+    wallColor: 0x1b2332,
     accentColor: 0x38bdf8,
     defaultLightColor: '#d9eeff',
-    defaultBrightness: 0.88,
-    spawnPoint: { x: 2.3, z: -6.8, yaw: -Math.PI / 2 },
-    blueprintPin: { u: 0.61, v: 0.45 },
+    defaultBrightness: 0.9,
+    spawnPoint: { x: 32.6, z: 7.2, yaw: Math.PI },
+    blueprintPin: { u: 0.86, v: 0.71 },
+    floor: 2,
   },
   {
     id: 'confession',
@@ -394,42 +396,43 @@ export function createHouseWalls(): WallSegment[] {
     ),
   );
 
-  // 8. MAIN CORRIDOR EAST WALL (Cobalt Blue corridor scheme!)
+  // 8. MAIN CORRIDOR EAST WALL (Terminates cleanly at Bath/Laundry North wall z=4.0 — encircled wall removed & Control Room moved to 2F!)
   push(
     wallWithOpenings(
       'corridor_east',
       'z',
       0.6,
       -16.0,
-      9.6,
+      4.0,
       [
         { from: -15.2, to: -14.0 }, // Confession Room door
-        { from: -7.4, to: -6.2 }, // Control Room door
-        { from: 4.3, to: 5.9, headerHeight: 2.7 }, // Wide open passage into Bath Rooms / Laundry Hall
       ],
       WALL_HEIGHT,
       0x1359a6,
     ),
   );
 
-  // Control Room observation window cutout feel: add tinted architectural glass panel on Control Room corridor face
-  walls.push({
-    id: 'control_window_glass',
-    x1: 0.6,
-    z1: -5.8,
-    x2: 0.6,
-    z2: -4.1,
-    height: 1.4,
-    yBottom: 1.05,
-    thickness: 0.06,
-    color: 0x38bdf8,
-    glass: true,
-  });
-
-  // 9. CONTROL ROOM PERIMETER (x: [0.6, 7.4], z: [-10.0, -3.6])
-  push(wallWithOpenings('control_north', 'x', -10.0, 0.6, 7.4, [], WALL_HEIGHT, 0x1e2532, true));
-  push(wallWithOpenings('control_south', 'x', -3.6, 0.6, 7.4, [], WALL_HEIGHT, 0x1e2532, true));
-  push(wallWithOpenings('control_east', 'z', 7.4, -10.0, -3.6, [], WALL_HEIGHT, 0x1e2532, true));
+  // 9. 2F CONTROL ROOM SUITE & 2F WALK-IN ELEVATOR CAB (x: [28.0, 37.2], z: [5.4, 12.4], cab at x: [31.2, 34.0], z: [2.8, 5.4])
+  push(
+    wallWithOpenings(
+      'control2f_north',
+      'x',
+      5.4,
+      28.0,
+      37.2,
+      [{ from: 31.55, to: 33.65, headerHeight: 2.45 }], // 2F Elevator Doors opening directly into Control Room
+      WALL_HEIGHT,
+      0x1b2332,
+      true,
+    ),
+  );
+  push(wallWithOpenings('control2f_south', 'x', 12.4, 28.0, 37.2, [], WALL_HEIGHT, 0x1b2332, true));
+  push(wallWithOpenings('control2f_west', 'z', 28.0, 5.4, 12.4, [], WALL_HEIGHT, 0x1b2332, true));
+  push(wallWithOpenings('control2f_east', 'z', 37.2, 5.4, 12.4, [], WALL_HEIGHT, 0x1b2332, true));
+  // 2F Walk-In Elevator Cabin interior walls (exact +18.6 X-offset twin of 1F Elevator Cab!)
+  push(wallWithOpenings('elev2f_cab_north', 'x', 2.8, 31.2, 34.0, [], WALL_HEIGHT, 0x3b4454, true));
+  push(wallWithOpenings('elev2f_cab_west', 'z', 31.2, 2.8, 5.4, [], WALL_HEIGHT, 0x3b4454, true));
+  push(wallWithOpenings('elev2f_cab_east', 'z', 34.0, 2.8, 5.4, [], WALL_HEIGHT, 0x3b4454, true));
 
   // 10. BATH ROOMS & LAUNDRY BLOCK (Moody Sage-Grey Venetian Plaster matching video 00:20–00:23!)
   push(wallWithOpenings('bath_laundry_north', 'x', 4.0, 0.6, 11.6, [], WALL_HEIGHT, 0x6f8280, true));
@@ -456,8 +459,24 @@ export function createHouseWalls(): WallSegment[] {
   push(wallWithOpenings('bath_east', 'z', 8.8, 6.2, 9.6, [], WALL_HEIGHT, 0x6f8280));
   push(wallWithOpenings('bath_center_div', 'z', 5.1, 6.2, 9.6, [], WALL_HEIGHT, 0x6c7f7d));
 
-  // 11. ELEVATOR ENTRANCE (Warm Wood & Golden-Yellow Portal matching video 00:15–00:16!) & GYM EAST WALL
-  push(wallWithOpenings('elev_north', 'x', 5.4, 11.6, 16.4, [], WALL_HEIGHT, 0x9c6e3b, true));
+  // 11. ELEVATOR ENTRANCE (Walk-in Elevator Cab behind brushed-steel doors!) & GYM EAST WALL
+  push(
+    wallWithOpenings(
+      'elev_north',
+      'x',
+      5.4,
+      11.6,
+      16.4,
+      [{ from: 12.95, to: 15.05, headerHeight: 2.45 }], // Walk-in opening into 1F Elevator Cab!
+      WALL_HEIGHT,
+      0x9c6e3b,
+      true,
+    ),
+  );
+  // 1F Walk-In Elevator Cabin enclosure walls (x: [12.6, 15.4], z: [2.8, 5.4])
+  push(wallWithOpenings('elev1f_cab_north', 'x', 2.8, 12.6, 15.4, [], WALL_HEIGHT, 0x3b4454, true));
+  push(wallWithOpenings('elev1f_cab_west', 'z', 12.6, 2.8, 5.4, [], WALL_HEIGHT, 0x3b4454, true));
+  push(wallWithOpenings('elev1f_cab_east', 'z', 15.4, 2.8, 5.4, [], WALL_HEIGHT, 0x3b4454, true));
   push(wallWithOpenings('elev_east', 'z', 16.4, 5.4, 19.2, [], WALL_HEIGHT, 0x2250bf, true));
   // Two flanking golden-yellow portal wing-walls framing the Elevator Entrance vestibule
   push(wallWithOpenings('elev_portal_left', 'x', 9.6, 11.6, 12.6, [], WALL_HEIGHT, 0xe6a818));
@@ -530,19 +549,6 @@ export const DOORS: DoorDef[] = [
     swingDir: 1,
     lockGroup: 'storage',
     color: 0x1557a8,
-  },
-  {
-    id: 'door_control',
-    label: 'Control Room Security Door',
-    x: 0.6,
-    z: -7.4,
-    width: 1.2,
-    height: DOOR_HEIGHT,
-    angle: Math.PI / 2,
-    kind: 'glass_hinged',
-    swingDir: -1,
-    lockGroup: 'control_room',
-    color: 0x1e293b,
   },
   {
     id: 'door_confession',
@@ -802,10 +808,10 @@ export const CCTV_CAMERAS: CctvCameraDef[] = [
   makeCctv(
     'cam_control_room',
     'CAM-14',
-    'Control Room Ops',
+    'Control Room (2F)',
     'control_room',
-    { x: 1.3, y: 3.02, z: -4.2 },
-    { x: 5.8, y: 1.25, z: -7.0 },
+    { x: 28.8, y: 3.05, z: 6.2 },
+    { x: 32.8, y: 1.25, z: 10.6 },
     66,
   ),
 ];
@@ -906,13 +912,25 @@ export const FURNITURE_COLLIDERS: AabbCollider[] = [
   { id: 'furn_kitchen_counter', minX: -9.0, maxX: -2.1, minZ: 9.7, maxZ: 10.45, minY: 0, maxY: 0.95 },
   // Angled Dining Table (conservative center block so player can walk around smoothly)
   { id: 'furn_dining_tbl', minX: -6.8, maxX: -3.4, minZ: 15.2, maxZ: 17.2, minY: 0, maxY: 0.85 },
-  // Control Room Curved Console Desk
-  { id: 'furn_control_desk', minX: 3.6, maxX: 6.3, minZ: -8.6, maxZ: -5.0, minY: 0, maxY: 0.9 },
+  // 2F Control Room Curved Console Desk (facing South CCTV video wall at z = 12.1)
+  { id: 'furn_control_desk', minX: 30.6, maxX: 34.6, minZ: 8.6, maxZ: 10.2, minY: 0, maxY: 0.9 },
   // Confession Room Sofa (in front of East woven wood & PBB Eye backdrop)
   { id: 'furn_confession_sofa', minX: 8.15, maxX: 9.75, minZ: -15.0, maxZ: -12.4, minY: 0, maxY: 1.0 },
   // Gym Treadmill
   { id: 'furn_treadmill', minX: 12.6, maxX: 15.0, minZ: 17.5, maxZ: 18.7, minY: 0, maxY: 1.3 },
 ];
+
+/** Exact X-offset between the identical 1F Elevator Cab (center x=14.0) and 2F Elevator Cab (center x=32.6). */
+export const ELEVATOR_FLOOR_OFFSET_X = 18.6;
+
+/** Check whether a world (x, z) coordinate is inside either the 1F or 2F walk-in elevator cab. */
+export function isInsideElevatorCab(x: number, z: number): '1F' | '2F' | null {
+  if (z >= 2.8 && z <= 5.55) {
+    if (x >= 12.6 && x <= 15.4) return '1F';
+    if (x >= 31.2 && x <= 34.0) return '2F';
+  }
+  return null;
+}
 
 /**
  * Map world (x, z) to normalized [0..1] (u, v) coordinates on the blueprint map.

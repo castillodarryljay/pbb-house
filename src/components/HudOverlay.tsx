@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  ArrowUpDown,
   Cctv,
   ChevronDown,
   ChevronUp,
@@ -92,10 +93,15 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       : vp.isTouch || vp.isCompactWidth || vp.isShortLandscape;
 
   // Convert world (x,z) to minimap SVG viewBox [0..140, 0..190]
+  const isSecondFloor = telemetry.floor === 2;
+  const mainFloorRooms = ROOMS.filter((r) => (r.floor ?? 1) === 1);
   const mapX = (x: number) => ((x - -17) / (17.5 - -17)) * 130 + 5;
   const mapY = (z: number) => ((z - -26.5) / (23 - -26.5)) * 180 + 5;
-  const px = mapX(telemetry.x);
-  const py = mapY(telemetry.z);
+  // 2F Control Room minimap projection (bounds x: 27.2..38.0, z: 2.0..13.2)
+  const map2X = (x: number) => ((x - 27.2) / (38.0 - 27.2)) * 124 + 8;
+  const map2Y = (z: number) => ((z - 2.0) / (13.2 - 2.0)) * 150 + 28;
+  const px = isSecondFloor ? map2X(telemetry.x) : mapX(telemetry.x);
+  const py = isSecondFloor ? map2Y(telemetry.z) : mapY(telemetry.z);
   const headingDeg = (-telemetry.yaw * 180) / Math.PI;
 
   const activeLightCount = Object.values(systems.lights).filter((l) => l.on).length;
@@ -129,37 +135,65 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             aria-hidden="true"
           >
             <rect width="140" height="190" fill="#0b1830" rx="2" />
-            {ROOMS.map((r) => {
-              const x = mapX(r.bounds.minX);
-              const y = mapY(r.bounds.minZ);
-              const w = mapX(r.bounds.maxX) - x;
-              const h = mapY(r.bounds.maxZ) - y;
-              const isCurrent = r.id === telemetry.roomId;
-              const isLit = systems.masterPower && systems.lights[r.id]?.on;
-              const isControl = r.id === 'control_room';
-              return (
+            {isSecondFloor ? (
+              <>
+                <text
+                  x="70"
+                  y="18"
+                  textAnchor="middle"
+                  fill="#38bdf8"
+                  fontSize="11"
+                  fontWeight="700"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  2F CONTROL
+                </text>
+                {/* 2F Elevator Cab */}
                 <rect
-                  key={r.id}
-                  x={x}
-                  y={y}
-                  width={Math.max(2, w)}
-                  height={Math.max(2, h)}
-                  fill={
-                    isCurrent
-                      ? '#38bdf8'
-                      : isControl
-                        ? '#1e3a5f'
-                        : isLit
-                          ? '#1b4a8a'
-                          : '#0f213d'
-                  }
-                  fillOpacity={isCurrent ? 0.52 : 0.72}
-                  stroke={isControl ? '#38bdf8' : '#7cb7ff'}
-                  strokeOpacity={isCurrent ? 1 : 0.48}
-                  strokeWidth={isCurrent ? 1.4 : 0.8}
+                  x={map2X(31.2)}
+                  y={map2Y(2.8)}
+                  width={map2X(34.0) - map2X(31.2)}
+                  height={map2Y(5.4) - map2Y(2.8)}
+                  fill="#1e3a5f"
+                  stroke="#facc15"
+                  strokeWidth="1.2"
                 />
-              );
-            })}
+                {/* 2F Control Room Suite */}
+                <rect
+                  x={map2X(28.0)}
+                  y={map2Y(5.4)}
+                  width={map2X(37.2) - map2X(28.0)}
+                  height={map2Y(12.4) - map2Y(5.4)}
+                  fill="#38bdf8"
+                  fillOpacity="0.35"
+                  stroke="#38bdf8"
+                  strokeWidth="1.4"
+                />
+              </>
+            ) : (
+              mainFloorRooms.map((r) => {
+                const x = mapX(r.bounds.minX);
+                const y = mapY(r.bounds.minZ);
+                const w = mapX(r.bounds.maxX) - x;
+                const h = mapY(r.bounds.maxZ) - y;
+                const isCurrent = r.id === telemetry.roomId;
+                const isLit = systems.masterPower && systems.lights[r.id]?.on;
+                return (
+                  <rect
+                    key={r.id}
+                    x={x}
+                    y={y}
+                    width={Math.max(2, w)}
+                    height={Math.max(2, h)}
+                    fill={isCurrent ? '#38bdf8' : isLit ? '#1b4a8a' : '#0f213d'}
+                    fillOpacity={isCurrent ? 0.52 : 0.72}
+                    stroke={r.id === 'elevator' ? '#facc15' : '#7cb7ff'}
+                    strokeOpacity={isCurrent ? 1 : 0.48}
+                    strokeWidth={isCurrent ? 1.4 : 0.8}
+                  />
+                );
+              })
+            )}
             {/* Live Player Position & Look Heading Arrow */}
             <g transform={`translate(${px}, ${py}) rotate(${headingDeg})`}>
               <polygon points="0,-6 4,4 0,2 -4,4" fill="#facc15" stroke="#0b0e13" strokeWidth="0.9" />
@@ -175,7 +209,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           }`}
         >
           <div className="text-[10px] sm:text-[11px] font-mono-tech uppercase tracking-wider text-[#94a3b8]">
-            PBB House Zone
+            PBB House · {telemetry.floor}F
           </div>
           <div
             data-testid="current-room-name"
@@ -425,6 +459,21 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           bottom: 'max(0.5rem, env(safe-area-inset-bottom))',
         }}
       >
+        {telemetry.inElevatorCab && !telemetry.elevatorMoving && (
+          <button
+            type="button"
+            data-testid="hud-elevator-floor-btn"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onOpenPanel('elevator');
+            }}
+            className="mb-2 px-4 py-2 rounded-md bg-[#0ea5e9] hover:bg-[#38bdf8] text-[#08101c] font-display font-semibold text-xs sm:text-sm flex items-center gap-2 shadow-lg cursor-pointer whitespace-nowrap"
+          >
+            <ArrowUpDown className="w-4 h-4" />
+            <span>Select Floor (1F Main House / 2F Control Room)</span>
+          </button>
+        )}
+
         <button
           type="button"
           tabIndex={-1}
