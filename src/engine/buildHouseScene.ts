@@ -1086,15 +1086,15 @@ export function buildHouseScene(
   // 4. INTERACTIVE WALL LIGHT SWITCHES IN KEY ROOMS
   // =========================================================================
   const switchPlacements: Array<{ roomId: RoomId; x: number; z: number; rotY: number }> = [
-    { roomId: 'living', x: 1.55, z: 9.74, rotY: 0 },
-    { roomId: 'kitchen', x: -2.0, z: 9.74, rotY: 0 },
-    { roomId: 'girls_bedroom', x: -1.94, z: 3.35, rotY: -Math.PI / 2 },
-    { roomId: 'boys_bedroom', x: -1.94, z: -1.75, rotY: -Math.PI / 2 },
-    { roomId: 'storage', x: -1.94, z: -9.25, rotY: -Math.PI / 2 },
-    { roomId: 'control_room', x: 30.85, z: 5.56, rotY: 0 },
-    { roomId: 'confession', x: 0.74, z: -13.6, rotY: Math.PI / 2 },
-    { roomId: 'activity', x: 0.55, z: -16.14, rotY: Math.PI },
-    { roomId: 'bathrooms', x: 1.55, z: 6.06, rotY: Math.PI },
+    { roomId: 'living', x: 1.55, z: 9.78, rotY: 0 },
+    { roomId: 'kitchen', x: -2.0, z: 9.72, rotY: 0 },
+    { roomId: 'girls_bedroom', x: -1.92, z: 3.35, rotY: -Math.PI / 2 },
+    { roomId: 'boys_bedroom', x: -1.92, z: -1.75, rotY: -Math.PI / 2 },
+    { roomId: 'storage', x: -1.92, z: -9.25, rotY: -Math.PI / 2 },
+    { roomId: 'control_room', x: 30.85, z: 5.52, rotY: 0 },
+    { roomId: 'confession', x: 0.72, z: -13.6, rotY: Math.PI / 2 },
+    { roomId: 'activity', x: 0.55, z: -16.12, rotY: Math.PI },
+    { roomId: 'bathrooms', x: 1.55, z: 6.08, rotY: Math.PI },
   ];
 
   for (const sp of switchPlacements) {
@@ -1225,7 +1225,7 @@ export function buildHouseScene(
   corLeftJamb.position.set(-1.73, 1.175, 9.52);
   root.add(corLeftJamb);
 
-  // Warm Architectural Wall Sconces lining the Tropical Corridor Mural (15_bedroom_corridor_mural_view1.jpg)
+  // Warm Architectural Wall Sconces flush-mounted onto solid Corridor Mural walls (never in open doorways!)
   const warmSconceMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xfff4d6,
@@ -1234,21 +1234,56 @@ export function buildHouseScene(
       roughness: 0.2,
     }),
   );
-  for (const sz of [-12.4, -7.2, -3.2, 1.2, 6.4]) {
-    const housing = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.28, 0.1)), darkMetalMat);
-    housing.position.set(0.43, 2.15, sz);
-    const glowTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.04, 0.08)), warmSconceMat);
-    glowTop.position.set(0.43, 2.31, sz);
-    const glowBot = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.04, 0.08)), warmSconceMat);
-    glowBot.position.set(0.43, 1.99, sz);
-    root.add(housing, glowTop, glowBot);
+  const addWallSconce = (
+    x: number,
+    y: number,
+    z: number,
+    wallAxis: 'x' | 'z',
+    inwardSign: 1 | -1,
+    glowMat: THREE.Material,
+  ) => {
+    // Wall-mounted backplate sits flush on the wall face; fixture body projects strictly inward into the room
+    const depth = 0.08;
+    const width = 0.1;
+    const bx = wallAxis === 'x' ? x + inwardSign * (depth * 0.5 - 0.01) : x;
+    const bz = wallAxis === 'z' ? z + inwardSign * (depth * 0.5 - 0.01) : z;
+    const housingGeo =
+      wallAxis === 'x'
+        ? trackGeo(new THREE.BoxGeometry(depth, 0.28, width))
+        : trackGeo(new THREE.BoxGeometry(width, 0.28, depth));
+    const glowGeo =
+      wallAxis === 'x'
+        ? trackGeo(new THREE.BoxGeometry(depth - 0.02, 0.036, width - 0.02))
+        : trackGeo(new THREE.BoxGeometry(width - 0.02, 0.036, depth - 0.02));
+    const backplateGeo =
+      wallAxis === 'x'
+        ? trackGeo(new THREE.BoxGeometry(0.02, 0.32, width + 0.04))
+        : trackGeo(new THREE.BoxGeometry(width + 0.04, 0.32, 0.02));
+    const backplate = new THREE.Mesh(backplateGeo, darkMetalMat);
+    backplate.position.set(x, y, z);
+    const housing = new THREE.Mesh(housingGeo, darkMetalMat);
+    housing.position.set(bx, y, bz);
+    const glowTop = new THREE.Mesh(glowGeo, glowMat);
+    glowTop.position.set(bx, y + 0.155, bz);
+    const glowBot = new THREE.Mesh(glowGeo, glowMat);
+    glowBot.position.set(bx, y - 0.155, bz);
+    root.add(backplate, housing, glowTop, glowBot);
+  };
+
+  // East Corridor solid mural wall (x = 0.47, runs z ∈ [-13.8, 3.85] — strictly stops before Bath/Laundry opening at z=4.0!)
+  for (const sz of [-12.4, -7.2, -3.2, 1.2]) {
+    addWallSconce(0.47, 2.15, sz, 'x', -1, warmSconceMat);
+  }
+  // West Corridor solid mural wall (x = -1.67, solid stretches [-15.8..-11.0], [-9.4..-1.6], [3.2..9.4])
+  for (const sz of [-13.0, -5.5, 6.2]) {
+    addWallSconce(-1.67, 2.15, sz, 'x', 1, warmSconceMat);
   }
 
-  // Exposed Matte-Black Studio HVAC Ceiling Ducts running through open dark ceilings (Living, Dining, Kitchen, Corridor)
+  // Exposed Matte-Black Studio HVAC Ceiling Ducts mounted flush against the 3.4m open dark ceilings
   const hvacDuctMain = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(22.0, 0.24, 0.42)), darkMetalMat);
-  hvacDuctMain.position.set(3.2, 3.26, 13.4);
+  hvacDuctMain.position.set(3.2, 3.28, 13.4);
   const hvacDuctCorridor = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.38, 0.22, 23.0)), darkMetalMat);
-  hvacDuctCorridor.position.set(-0.6, 3.27, -4.0);
+  hvacDuctCorridor.position.set(-0.6, 3.29, -4.0);
   root.add(hvacDuctMain, hvacDuctCorridor);
 
   // =========================================================================
@@ -2035,7 +2070,7 @@ export function buildHouseScene(
   elevCanopy.rotation.y = Math.PI;
   root.add(elevCanopy);
 
-  // Warm glowing recessed ceiling downlights embedded under the Golden-Yellow Elevator Arch (05_main_door_yellow_arch_inside_view1.jpg)
+  // Warm glowing recessed ceiling downlights embedded strictly inside the underside of the Golden-Yellow Elevator Canopy (y = 2.86, z ∈ [6.70, 8.95])
   const elevPotMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xfff8dc,
@@ -2044,9 +2079,14 @@ export function buildHouseScene(
       roughness: 0.2,
     }),
   );
-  for (const px of [12.55, 13.5, 14.5, 15.45]) {
+  for (const [px, pz] of [
+    [12.75, 8.45],
+    [13.55, 8.1],
+    [14.45, 8.1],
+    [15.25, 8.45],
+  ]) {
     const pot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.1, 0.1, 0.04, 12)), elevPotMat);
-    pot.position.set(px, 2.84, 9.25);
+    pot.position.set(px, 2.85, pz);
     root.add(pot);
   }
 
@@ -2057,18 +2097,12 @@ export function buildHouseScene(
     root.add(capizPanel);
   }
 
-  // Warm Up/Down Architectural Wall Sconces inside the Wood-Paneled Elevator Vestibule (05_main_door_yellow_arch_inside_view1.jpg!)
-  for (const sx of [12.12, 15.88]) {
-    for (const sz of [6.9, 8.3]) {
-      const sBox = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.26, 0.12)), darkMetalMat);
-      sBox.position.set(sx, 1.88, sz);
-      const sGlowU = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.04, 0.1)), elevPotMat);
-      sGlowU.position.set(sx, 2.02, sz);
-      const sGlowD = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.04, 0.1)), elevPotMat);
-      sGlowD.position.set(sx, 1.74, sz);
-      root.add(sBox, sGlowU, sGlowD);
-    }
-  }
+  // Warm Up/Down Architectural Wall Sconces flush-mounted on solid Elevator Vestibule walls (North flanking elevator doors, East wall x=16.29, solid West stub x=11.71!)
+  addWallSconce(12.32, 1.88, 5.51, 'z', 1, elevPotMat);
+  addWallSconce(15.68, 1.88, 5.51, 'z', 1, elevPotMat);
+  addWallSconce(16.29, 1.88, 6.9, 'x', -1, elevPotMat);
+  addWallSconce(16.29, 1.88, 8.3, 'x', -1, elevPotMat);
+  addWallSconce(11.71, 1.88, 5.92, 'x', 1, elevPotMat);
 
   // Crisp White & Slate Concentric Diamond Welcome Rug in front of Elevator Doors (02_living_area_blue_sofa_corner_view1.jpg!)
   const elevRug = new THREE.Mesh(
@@ -2505,6 +2539,14 @@ export function buildHouseScene(
   );
   const laundryConsole = new THREE.Group();
   laundryConsole.position.set(9.18, 0, 7.65);
+  // 4 brushed-steel vertical corner posts grounding the 3 console shelves firmly to the floor!
+  for (const lx of [-0.24, 0.24]) {
+    for (const lz of [-0.85, 0.85]) {
+      const post = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.032, 0.94, 0.032)), brushedSteelMat);
+      post.position.set(lx, 0.47, lz);
+      laundryConsole.add(post);
+    }
+  }
   for (const sy of [0.22, 0.56, 0.92]) {
     const sh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.52, 0.04, 1.75)), darkMetalMat);
     sh.position.y = sy;
@@ -2517,14 +2559,16 @@ export function buildHouseScene(
   const laundryPlant = createPottedPalm(plantPotMat, soilMat, leafMat);
   laundryPlant.scale.setScalar(0.55);
   laundryPlant.position.set(9.18, 0.94, 7.65);
-  // Framed Tropical Palm Botanical Print on Laundry East Wall (08_laundry_view1.jpg!)
+  // Framed Tropical Palm Botanical Print flush-mounted onto solid Laundry East Wall (x = 11.49, z ∈ [4.0, 6.4]!)
+  const laundryArtFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.035, 1.14, 0.8)), darkMetalMat);
+  laundryArtFrame.position.set(11.47, 1.82, 5.35);
   const laundryArt = new THREE.Mesh(
     trackGeo(new THREE.PlaneGeometry(0.74, 1.08)),
     trackMat(new THREE.MeshStandardMaterial({ map: textures.laundryArtColor, roughness: 0.42 })),
   );
-  laundryArt.position.set(11.34, 1.82, 6.2);
+  laundryArt.position.set(11.45, 1.82, 5.35);
   laundryArt.rotation.y = -Math.PI / 2;
-  root.add(laundryPlant, laundryArt);
+  root.add(laundryPlant, laundryArtFrame, laundryArt);
 
   // =========================================================================
   // 11. EXTERNAL DEN & INFRARED SAUNA (Exact Match to Attached Den Photos!)
