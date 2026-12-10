@@ -100,7 +100,7 @@ export const ROOMS: RoomDef[] = [
     accentColor: 0x7c9391,
     defaultLightColor: '#f4faff',
     defaultBrightness: 0.92,
-    spawnPoint: { x: 4.8, z: 5.1, yaw: Math.PI },
+    spawnPoint: { x: 5.1, z: 5.25, yaw: Math.PI },
     blueprintPin: { u: 0.62, v: 0.71 },
   },
   {
@@ -438,26 +438,40 @@ export function createHouseWalls(): WallSegment[] {
   push(wallWithOpenings('bath_laundry_north', 'x', 4.0, 0.6, 11.6, [], WALL_HEIGHT, 0x6f8280, true));
   // East wall of Laundry down to Elevator Entrance
   push(wallWithOpenings('laundry_east', 'z', 11.6, 4.0, 9.6, [{ from: 6.4, to: 9.6, headerHeight: 2.8 }], WALL_HEIGHT, 0x6f8280));
-  // Bath 1 & Bath 2 enclosure (x: [1.4, 8.8], z: [6.2, 9.6])
+  // Bath 1 & Bath 2 exact blueprint enclosure (x: [1.4, 8.8], z: [6.2, 9.6]) with recessed North-Center Alcove (x: [3.75, 6.45], z: [6.2, 7.65])
+  push(wallWithOpenings('bath_north_west', 'x', 6.2, 1.4, 3.75, [], WALL_HEIGHT, 0x7b867e));
+  push(wallWithOpenings('bath_north_east', 'x', 6.2, 6.45, 8.8, [], WALL_HEIGHT, 0x7b867e));
+  // Recessed central vestibule alcove back wall & left/right Bath 1 / Bath 2 door walls
+  push(wallWithOpenings('bath_alcove_south', 'x', 7.65, 3.75, 6.45, [], WALL_HEIGHT, 0x8d958c));
   push(
     wallWithOpenings(
-      'bath_north_doors',
-      'x',
+      'bath1_alcove_door_wall',
+      'z',
+      3.75,
       6.2,
-      1.4,
-      8.8,
-      [
-        { from: 3.2, to: 4.3 }, // Bath 1 door
-        { from: 5.9, to: 7.0 }, // Bath 2 door
-      ],
+      7.65,
+      [{ from: 6.32, to: 7.42 }], // Bath 1 doorway off left side of alcove
       WALL_HEIGHT,
-      0x6f8280,
+      0x8d958c,
+    ),
+  );
+  push(
+    wallWithOpenings(
+      'bath2_alcove_door_wall',
+      'z',
+      6.45,
+      6.2,
+      7.65,
+      [{ from: 6.32, to: 7.42 }], // Bath 2 doorway off right side of alcove
+      WALL_HEIGHT,
+      0x8d958c,
     ),
   );
   push(wallWithOpenings('bath_south', 'x', 9.6, 1.4, 8.8, [], WALL_HEIGHT, 0xe7cfa0));
-  push(wallWithOpenings('bath_west', 'z', 1.4, 6.2, 9.6, [], WALL_HEIGHT, 0x6f8280));
-  push(wallWithOpenings('bath_east', 'z', 8.8, 6.2, 9.6, [], WALL_HEIGHT, 0x6f8280));
-  push(wallWithOpenings('bath_center_div', 'z', 5.1, 6.2, 9.6, [], WALL_HEIGHT, 0x6c7f7d));
+  push(wallWithOpenings('bath_west', 'z', 1.4, 6.2, 9.6, [], WALL_HEIGHT, 0x7b867e));
+  push(wallWithOpenings('bath_east', 'z', 8.8, 6.2, 9.6, [], WALL_HEIGHT, 0x7b867e));
+  // Central divider wall between Bath 1 & Bath 2 behind alcove back wall (back-to-back toilets mount here!)
+  push(wallWithOpenings('bath_center_div', 'z', 5.1, 7.65, 9.6, [], WALL_HEIGHT, 0x76827a));
 
   // 11. ELEVATOR ENTRANCE (Walk-in Elevator Cab behind brushed-steel doors!) & GYM EAST WALL
   push(
@@ -616,28 +630,28 @@ export const DOORS: DoorDef[] = [
   {
     id: 'door_bath1',
     label: 'Bath 1 Door',
-    x: 3.2,
-    z: 6.2,
+    x: 3.75,
+    z: 6.32,
     width: 1.1,
     height: DOOR_HEIGHT,
-    angle: 0,
+    angle: Math.PI / 2,
     kind: 'hinged',
-    swingDir: 1,
+    swingDir: -1, // Swings West inward into Bath 1 against North-West wall
     lockGroup: 'bathroom',
-    color: 0x8ea3a1,
+    color: 0xf1f4f6,
   },
   {
     id: 'door_bath2',
     label: 'Bath 2 Door',
-    x: 5.9,
-    z: 6.2,
+    x: 6.45,
+    z: 6.32,
     width: 1.1,
     height: DOOR_HEIGHT,
-    angle: 0,
+    angle: Math.PI / 2,
     kind: 'hinged',
-    swingDir: 1,
+    swingDir: 1, // Swings East inward into Bath 2 against North-East wall
     lockGroup: 'bathroom',
-    color: 0x8ea3a1,
+    color: 0xf1f4f6,
   },
 ];
 

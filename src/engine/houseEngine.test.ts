@@ -184,3 +184,29 @@ test('Control Room lives on 2F Elevator Floor, main map has 15 rooms, and 1F/2F 
     assert.ok(drift < 0.05, `Expected (${cx}, ${cz}) to be open and collision-free (drift=${drift.toFixed(3)})`);
   }
 });
+
+test('Bath Rooms follow exact blueprint: central open alcove with inward-swinging Bath 1 & Bath 2 side doors', () => {
+  const staticCols = [...buildStaticWallColliders(HOUSE_WALLS), ...FURNITURE_COLLIDERS];
+  // Open central alcove vestibule, Bath 1 interior, Bath 2 interior, and open Bath 1/2 doorways must be collision-free
+  for (const [cx, cz] of [
+    [5.1, 6.2], // Open North alcove entrance
+    [5.1, 6.85], // Inside central alcove
+    [3.75, 6.87], // Bath 1 side doorway
+    [6.45, 6.87], // Bath 2 side doorway
+    [2.8, 7.2], // Bath 1 interior foyer
+    [7.4, 7.2], // Bath 2 interior foyer
+  ]) {
+    const res = resolveCircleVsAabbs(cx, cz, 0.32, staticCols, 0);
+    const drift = Math.hypot(res.x - cx, res.z - cz);
+    assert.ok(drift < 0.05, `Expected bathroom point (${cx}, ${cz}) to be walkable (drift=${drift.toFixed(3)})`);
+  }
+
+  const bath1Door = DOORS.find((d) => d.id === 'door_bath1');
+  const bath2Door = DOORS.find((d) => d.id === 'door_bath2');
+  assert.ok(bath1Door && bath2Door);
+  assert.equal(bath1Door.swingDir, -1);
+  assert.equal(bath2Door.swingDir, 1);
+  assert.ok(Math.abs(bath1Door.angle - Math.PI / 2) < 1e-6);
+  assert.ok(Math.abs(bath2Door.angle - Math.PI / 2) < 1e-6);
+});
+

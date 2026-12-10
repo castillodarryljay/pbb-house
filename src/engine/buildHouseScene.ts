@@ -789,14 +789,21 @@ export function buildHouseScene(
     doorGroup.rotation.y = -d.angle;
     root.add(doorGroup);
 
-    // Solid door frame jambs
+    // Solid door frame jambs (crisp white trim for Bath 1 & Bath 2 alcove doors matching real PBB photo)
+    const isBathDoor = d.id === 'door_bath1' || d.id === 'door_bath2';
+    const frameMat = isBathDoor ? whiteCabinetMat : darkMetalMat;
     const jambGeo = trackGeo(new THREE.BoxGeometry(0.08, d.height + 0.06, 0.28));
-    const leftJamb = new THREE.Mesh(jambGeo, darkMetalMat);
+    const leftJamb = new THREE.Mesh(jambGeo, frameMat);
     leftJamb.position.set(0.02, (d.height + 0.06) * 0.5, 0);
     doorGroup.add(leftJamb);
-    const rightJamb = new THREE.Mesh(jambGeo, darkMetalMat);
+    const rightJamb = new THREE.Mesh(jambGeo, frameMat);
     rightJamb.position.set(d.width - 0.02, (d.height + 0.06) * 0.5, 0);
     doorGroup.add(rightJamb);
+    if (isBathDoor) {
+      const topTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(d.width + 0.08, 0.09, 0.28)), whiteCabinetMat);
+      topTrim.position.set(d.width * 0.5, d.height + 0.04, 0);
+      doorGroup.add(topTrim);
+    }
 
     // Lock status LED above door frame
     const ledMat = trackMat(
@@ -1023,29 +1030,29 @@ export function buildHouseScene(
     root.add(sign);
   }
 
-  // White/Cream Arched Portal Trim framing the Main Corridor entrance (video 00:19–00:20, 00:36!)
+  // White/Cream Upper Hallway Beam with Left Curved Haunch — right post removed and upper beam extended cleanly to connect into Bath 1 West wall (x = 1.4)!
   const corArchMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf1f4f6, roughness: 0.55 }));
-  const archW = 2.38;
-  const archH = 1.05;
+  const beamSpanW = 3.22; // From corridor West wall (x = -1.80) across walkway to Bath West side wall (x = +1.42)
+  const archH = 1.05; // Top flush with ceiling (2.35 + 1.05 = 3.40)
+  const beamDropY = 0.68; // Underside of extended horizontal upper beam (y = 3.03)
   const archShape = new THREE.Shape();
-  archShape.moveTo(-archW / 2, 0);
-  archShape.lineTo(-archW / 2, archH);
-  archShape.lineTo(archW / 2, archH);
-  archShape.lineTo(archW / 2, 0);
-  archShape.lineTo(archW / 2 - 0.14, 0);
-  archShape.absellipse(0, 0, archW / 2 - 0.14, 0.72, 0, Math.PI, false, 0);
-  archShape.lineTo(-archW / 2, 0);
+  archShape.moveTo(0, 0);
+  archShape.lineTo(0, archH);
+  archShape.lineTo(beamSpanW, archH);
+  archShape.lineTo(beamSpanW, beamDropY);
+  archShape.lineTo(1.2, beamDropY);
+  archShape.absellipse(1.2, 0, 1.06, beamDropY, Math.PI * 0.5, Math.PI, false, 0);
+  archShape.lineTo(0, 0);
   const corArchGeo = trackGeo(
     new THREE.ExtrudeGeometry(archShape, { depth: 0.24, bevelEnabled: false, curveSegments: 24 }),
   );
   const corArchMesh = new THREE.Mesh(corArchGeo, corArchMat);
-  corArchMesh.position.set(-0.6, 2.35, 9.4);
+  corArchMesh.position.set(-1.8, 2.35, 9.4);
   root.add(corArchMesh);
-  for (const sx of [-1, 1]) {
-    const corJamb = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 2.35, 0.24)), corArchMat);
-    corJamb.position.set(-0.6 + sx * (archW / 2 - 0.07), 1.175, 9.52);
-    root.add(corJamb);
-  }
+  // Left jamb ONLY (flush against corridor West wall x = -1.73; right vertical post removed for an open hallway!)
+  const corLeftJamb = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 2.35, 0.24)), corArchMat);
+  corLeftJamb.position.set(-1.73, 1.175, 9.52);
+  root.add(corLeftJamb);
 
   // =========================================================================
   // 5. LIVING AREA (Exact PBB 3.0 Redesign: Lemon-Yellow L-Sofa, Lime Ottomans, Pegboard Giant PBB Eye Wall, Cobalt Grid & Hex Mirror!)
@@ -1931,12 +1938,20 @@ export function buildHouseScene(
   laundryArchHeader.position.set(10.2, 3.12, 9.52);
   root.add(laundryArchHeader);
 
-  // Long Seamless Sage-Grey Concrete Vanity Counter along North Laundry/Bath Corridor + Linear Overhead LED Light Strip (video 00:20–00:21!)
+  // Long Seamless Sage-Grey Concrete Vanity Counter along North Laundry/Bath Corridor + Wall Mirror + Linear LED (matches reflection in real PBB bathroom photo!)
   const corridorVanity = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.8, 0.86, 0.58)), venetianMat);
   corridorVanity.position.set(4.8, 0.43, 4.44);
   corridorVanity.castShadow = true;
   const corridorVanityTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.86, 0.05, 0.62)), kitchenConcreteMat);
   corridorVanityTop.position.set(4.8, 0.88, 4.44);
+  // Subtle vertical cabinet door seams along North prep counter
+  for (let cx = 2.0; cx <= 7.6; cx += 0.7) {
+    const seam = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.015, 0.76, 0.02)), darkMetalMat);
+    seam.position.set(cx, 0.43, 4.74);
+    root.add(seam);
+  }
+  const corridorVanityMirror = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.5, 1.38, 0.03)), hexMirrorGlassMat);
+  corridorVanityMirror.position.set(4.8, 1.66, 4.15);
   const corridorVanityLed = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(6.4, 0.04, 0.06)),
     trackMat(
@@ -1947,50 +1962,187 @@ export function buildHouseScene(
       }),
     ),
   );
-  corridorVanityLed.position.set(4.8, 2.38, 4.34);
-  root.add(corridorVanity, corridorVanityTop, corridorVanityLed);
+  corridorVanityLed.position.set(4.8, 2.42, 4.34);
+  root.add(corridorVanity, corridorVanityTop, corridorVanityMirror, corridorVanityLed);
   for (const fx of [2.6, 4.8, 7.0]) {
     const tap = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.018, 0.02, 0.26, 8)), brushedSteelMat);
     tap.position.set(fx, 1.03, 4.3);
     root.add(tap);
   }
 
+  // --- CENTRAL BATH ROOMS VESTIBULE ALCOVE (x: [3.75, 6.45], z: [6.2, 7.65]) — 1:1 Match to Real PBB House Photo & Blueprint! ---
+  const bathAlcoveVenetian = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(2.62, 3.3)), venetianMat);
+  bathAlcoveVenetian.position.set(5.1, 1.65, 7.55);
+  bathAlcoveVenetian.rotation.y = Math.PI;
+  root.add(bathAlcoveVenetian);
+
+  // Large Wide Recessed Wall Mirror centered on Alcove South wall (x=5.1, z=7.53) framed with crisp white trim
+  const alcoveMirrorFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.16, 1.24, 0.05)), whiteCabinetMat);
+  alcoveMirrorFrame.position.set(5.1, 1.82, 7.54);
+  const alcoveMirrorGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.98, 1.16, 0.04)), hexMirrorGlassMat);
+  alcoveMirrorGlass.position.set(5.1, 1.82, 7.51);
+  root.add(alcoveMirrorFrame, alcoveMirrorGlass);
+
+  // Two Plush Charcoal Bath Mats in front of Bath 1 (left) & Bath 2 (right) doors + center mat
+  const bathMatFabric = trackMat(new THREE.MeshStandardMaterial({ color: 0x5c636a, roughness: 0.96 }));
+  const leftBathMat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.56, 0.02, 0.84)), bathMatFabric);
+  leftBathMat.position.set(4.24, 0.01, 6.72);
+  const rightBathMat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.56, 0.02, 0.84)), bathMatFabric);
+  rightBathMat.position.set(5.96, 0.01, 6.72);
+  root.add(leftBathMat, rightBathMat);
+
+  // Alcove Floor Accessories from Real PBB Photo: tall white mop bin (left), brushed-steel pedal trash bin (center), white bucket + tabo + yellow cloth (right)
+  const whiteMopBin = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.16, 0.14, 0.44, 14)), whiteCabinetMat);
+  whiteMopBin.position.set(4.42, 0.22, 7.26);
+  const mopHandle = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.014, 0.014, 1.28, 8)), brushedSteelMat);
+  mopHandle.position.set(4.36, 0.68, 7.28);
+  const steelTrashBin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.28, 0.48, 0.24)), brushedSteelMat);
+  steelTrashBin.position.set(5.1, 0.24, 7.28);
+  const trashLid = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.29, 0.035, 0.25)), darkMetalMat);
+  trashLid.position.set(5.1, 0.49, 7.28);
+  const whiteBucket = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.17, 0.13, 0.34, 14)), marbleMat);
+  whiteBucket.position.set(5.82, 0.17, 7.24);
+  const taboCup = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.085, 0.07, 0.13, 12)), marbleMat);
+  taboCup.position.set(5.46, 0.065, 7.18);
+  const yellowCloth = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.22, 0.02, 0.14)),
+    trackMat(new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.92 })),
+  );
+  yellowCloth.position.set(5.38, 0.012, 7.0);
+  yellowCloth.rotation.y = 0.28;
+  root.add(whiteMopBin, mopHandle, steelTrashBin, trashLid, whiteBucket, taboCup, yellowCloth);
+
+  // Neat housemate slippers along alcove floor
+  const slipperDarkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x262a30, roughness: 0.82 }));
+  const slipperYellowMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xebd93d, roughness: 0.82 }));
+  const slipperPairs: Array<{ x: number; z: number; rot: number; mat: THREE.Material }> = [
+    { x: 4.56, z: 6.74, rot: 0.35, mat: slipperDarkMat },
+    { x: 5.18, z: 6.66, rot: -0.25, mat: slipperDarkMat },
+    { x: 5.92, z: 6.46, rot: 0.55, mat: slipperYellowMat },
+  ];
+  for (const sp of slipperPairs) {
+    for (const dx of [-0.07, 0.07]) {
+      const slide = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.09, 0.035, 0.22)), sp.mat);
+      slide.position.set(sp.x + dx, 0.025, sp.z);
+      slide.rotation.y = sp.rot;
+      root.add(slide);
+    }
+  }
+
+  // Light Ceramic Tile Interior Floors inside Bath 1 & Bath 2 (leaving Central Alcove warm oak wood!)
+  const bathTileFloorMat = floorMaterials.bath_tile;
+  const bath1NorthTile = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(2.26, 1.44)), bathTileFloorMat);
+  bath1NorthTile.rotation.x = -Math.PI / 2;
+  bath1NorthTile.position.set(2.58, 0.012, 6.92);
+  const bath1SouthTile = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.62, 1.92)), bathTileFloorMat);
+  bath1SouthTile.rotation.x = -Math.PI / 2;
+  bath1SouthTile.position.set(3.26, 0.012, 8.6);
+  const bath2NorthTile = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(2.26, 1.44)), bathTileFloorMat);
+  bath2NorthTile.rotation.x = -Math.PI / 2;
+  bath2NorthTile.position.set(7.62, 0.012, 6.92);
+  const bath2SouthTile = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.62, 1.92)), bathTileFloorMat);
+  bath2SouthTile.rotation.x = -Math.PI / 2;
+  bath2SouthTile.position.set(6.94, 0.012, 8.6);
+  root.add(bath1NorthTile, bath1SouthTile, bath2NorthTile, bath2SouthTile);
+
+  // --- BATH 1 (West: x 1.4..5.1) & BATH 2 (East: x 5.1..8.8) — 1:1 EXACT BLUEPRINT FIXTURES! ---
+  // 1) Neo-Angle (45° Chamfered Pentagonal) Corner Showers in SW corner (Bath 1) & SE corner (Bath 2)
+  // 2) South-Wall Vanity Sinks & Backlit Mirrors facing North
+  // 3) Back-to-Back Toilets mounted on Center Divider Wall (bath_center_div at x=5.1)
   for (const side of [-1, 1]) {
-    // Bath 1 (center x=3.25) & Bath 2 (center x=6.95)
     const isLeft = side === -1;
-    const showerX = isLeft ? 2.15 : 8.05;
-    const vanityX = isLeft ? 3.55 : 6.65;
-    const toiletX = isLeft ? 4.6 : 5.6;
 
-    // Corner glass shower enclosure + rain shower column
-    const showerPan = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.25, 0.08, 1.25)), kitchenConcreteMat);
-    showerPan.position.set(showerX, 0.04, 8.85);
-    root.add(showerPan);
-    const showerGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.22, 2.15, 0.04)), glassMat);
-    showerGlass.position.set(showerX, 1.12, 8.22);
-    root.add(showerGlass);
-    const showerHead = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.14, 0.03, 12)), brushedSteelMat);
-    showerHead.position.set(showerX, 2.28, 9.05);
-    root.add(showerHead);
+    // A. Neo-Angle 45° Corner Shower Enclosure (SW corner for Bath 1, SE corner for Bath 2)
+    const showerCornerX = isLeft ? 1.5 : 8.7;
+    const showerCornerZ = 9.5;
+    const dirX = isLeft ? 1 : -1; // Inward toward room center along X
+    const traySize = 1.24;
+    const chamferOffset = 0.62;
 
-    // Floating vanity + basin + backlit mirror
-    const vanity = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.2, 0.65, 0.56)), venetianMat);
-    vanity.position.set(vanityX, 0.52, 9.2);
-    root.add(vanity);
-    const sink = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.18, 0.12, 14)), marbleMat);
-    sink.position.set(vanityX, 0.9, 9.18);
-    root.add(sink);
-    const mirror = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.05, 0.95, 0.04)), hexMirrorGlassMat);
-    mirror.position.set(vanityX, 1.68, 9.45);
-    root.add(mirror);
+    // Pentagonal neo-angle shower base tray
+    const trayShape = new THREE.Shape();
+    trayShape.moveTo(0, 0);
+    trayShape.lineTo(dirX * traySize, 0);
+    trayShape.lineTo(dirX * traySize, -chamferOffset);
+    trayShape.lineTo(dirX * chamferOffset, -traySize);
+    trayShape.lineTo(0, -traySize);
+    trayShape.closePath();
+    const trayGeo = trackGeo(new THREE.ExtrudeGeometry(trayShape, { depth: 0.09, bevelEnabled: false }));
+    trayGeo.rotateX(Math.PI / 2);
+    const showerTray = new THREE.Mesh(trayGeo, marbleMat);
+    showerTray.position.set(showerCornerX, 0.1, showerCornerZ);
+    root.add(showerTray);
 
-    // Toilet
-    const tank = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.72, 0.22)), marbleMat);
-    tank.position.set(toiletX, 0.44, 9.35);
-    root.add(tank);
-    const bowlMesh = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.21, 0.17, 0.42, 12)), marbleMat);
-    bowlMesh.position.set(toiletX, 0.21, 9.02);
-    root.add(bowlMesh);
+    // Chrome shower floor drain
+    const drain = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.055, 0.055, 0.012, 12)), brushedSteelMat);
+    drain.position.set(showerCornerX + dirX * 0.42, 0.106, showerCornerZ - 0.42);
+    root.add(drain);
+
+    // Two short glass return panels + 45° diagonal neo-angle glass shower door with chrome handle
+    const glassH = 2.12;
+    const glassY = 0.1 + glassH * 0.5;
+    // North return glass (parallel to X, length = chamferOffset)
+    const northReturn = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(chamferOffset, glassH, 0.04)), glassMat);
+    northReturn.position.set(showerCornerX + dirX * (chamferOffset * 0.5), glassY, showerCornerZ - traySize);
+    // Inner side return glass (parallel to Z, length = chamferOffset)
+    const sideReturn = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.04, glassH, chamferOffset)), glassMat);
+    sideReturn.position.set(showerCornerX + dirX * traySize, glassY, showerCornerZ - chamferOffset * 0.5);
+    // 45° Diagonal Glass Shower Door connecting (chamferOffset, -traySize) to (traySize, -chamferOffset)
+    const diagLen = Math.hypot(traySize - chamferOffset, traySize - chamferOffset);
+    const diagDoor = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(diagLen, glassH, 0.04)), glassMat);
+    diagDoor.position.set(
+      showerCornerX + dirX * ((traySize + chamferOffset) * 0.5),
+      glassY,
+      showerCornerZ - (traySize + chamferOffset) * 0.5,
+    );
+    diagDoor.rotation.y = isLeft ? -Math.PI / 4 : Math.PI / 4;
+    for (const hz of [-0.055, 0.055]) {
+      const showerHandle = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.014, 0.014, 0.36, 8)), brushedSteelMat);
+      showerHandle.position.set(0, -0.05, hz);
+      diagDoor.add(showerHandle);
+    }
+    root.add(northReturn, sideReturn, diagDoor);
+
+    // Chrome corner rain showerhead + riser pipe + mixer dial
+    const riserX = showerCornerX + dirX * 0.12;
+    const riserZ = showerCornerZ - 0.12;
+    const riserPipe = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.018, 0.018, 1.35, 8)), brushedSteelMat);
+    riserPipe.position.set(riserX, 1.68, riserZ);
+    const showerHead = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.14, 0.03, 14)), brushedSteelMat);
+    showerHead.position.set(showerCornerX + dirX * 0.34, 2.32, showerCornerZ - 0.34);
+    const mixerDial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 12)), brushedSteelMat);
+    mixerDial.rotation.x = Math.PI / 2;
+    mixerDial.position.set(showerCornerX + dirX * 0.25, 1.08, showerCornerZ - 0.05);
+    root.add(riserPipe, showerHead, mixerDial);
+
+    // B. South-Wall Vanity Sink & Backlit Mirror (facing North into the bathroom)
+    const vanityX = isLeft ? 3.68 : 6.52;
+    const vanityCab = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.16, 0.68, 0.52)), venetianMat);
+    vanityCab.position.set(vanityX, 0.48, 9.24);
+    const vanityTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.2, 0.05, 0.56)), marbleMat);
+    vanityTop.position.set(vanityX, 0.84, 9.24);
+    const sinkBasin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.56, 0.11, 0.38)), whiteCabinetMat);
+    sinkBasin.position.set(vanityX, 0.91, 9.2);
+    const sinkTap = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.016, 0.018, 0.22, 8)), brushedSteelMat);
+    sinkTap.position.set(vanityX, 1.0, 9.38);
+    const bathMirror = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.06, 0.98, 0.04)), hexMirrorGlassMat);
+    bathMirror.position.set(vanityX, 1.72, 9.48);
+    root.add(vanityCab, vanityTop, sinkBasin, sinkTap, bathMirror);
+
+    // C. Back-to-Back Toilets mounted directly against Center Divider Wall (bath_center_div at x=5.1, z=8.38)
+    const tankX = isLeft ? 4.88 : 5.32;
+    const bowlX = isLeft ? 4.54 : 5.66;
+    const toiletZ = 8.38;
+    const tank = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.22, 0.74, 0.42)), marbleMat);
+    tank.position.set(tankX, 0.45, toiletZ);
+    const flushBtn = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.028, 0.028, 0.02, 10)), brushedSteelMat);
+    flushBtn.position.set(tankX, 0.83, toiletZ);
+    const bowlBase = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.18, 0.15, 0.4, 14)), marbleMat);
+    bowlBase.position.set(bowlX, 0.2, toiletZ);
+    const bowlRim = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.2, 0.07, 16)), whiteCabinetMat);
+    bowlRim.scale.set(1.25, 1, 0.92);
+    bowlRim.position.set(bowlX, 0.42, toiletZ);
+    root.add(tank, flushBtn, bowlBase, bowlRim);
   }
 
   // Laundry Front-Load White Washing Machine + Matte Black Upright Cabinet + Open Purple-LED Console Shelf! (video 00:21–00:23!)
