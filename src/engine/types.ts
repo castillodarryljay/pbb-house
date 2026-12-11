@@ -153,6 +153,7 @@ export type ActivePanel =
   | 'elevator'
   | 'character'
   | 'lobby'
+  | 'friends'
   | 'handbook'
   | 'settings';
 export type CameraMode = 'first_person' | 'third_person';

@@ -1,6 +1,16 @@
 import React from 'react';
-import { Gamepad2, Home, Play, RotateCcw, Settings } from 'lucide-react';
-import type { PlayerTelemetry } from '../engine/types';
+import {
+  BookOpen,
+  Gamepad2,
+  Home,
+  Map as MapIcon,
+  Play,
+  RotateCcw,
+  Settings,
+  UserRound,
+  Users,
+} from 'lucide-react';
+import type { ActivePanel, PlayerTelemetry } from '../engine/types';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface PauseModalProps {
@@ -8,8 +18,7 @@ interface PauseModalProps {
   litCount: number;
   totalRooms: number;
   onResume: () => void;
-  onOpenModes: () => void;
-  onOpenSettings: () => void;
+  onOpenPanel: (panel: ActivePanel) => void;
   onResetPosition: () => void;
   onReturnTitle: () => void;
 }
@@ -19,8 +28,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   litCount,
   totalRooms,
   onResume,
-  onOpenModes,
-  onOpenSettings,
+  onOpenPanel,
   onResetPosition,
   onReturnTitle,
 }) => {
@@ -28,91 +36,141 @@ export const PauseModal: React.FC<PauseModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="PBB House Paused"
-      className="fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-4 bg-[#050912]/82 backdrop-blur-sm"
+      aria-label="Game Paused"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onResume();
+      }}
+      className="fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-4 bg-[#04070e]/78 backdrop-blur-md select-none"
     >
-      <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto house-scroll rounded-xl bg-[#090f1d]/96 border border-white/15 p-5 sm:p-6 shadow-2xl">
-        <div className="flex items-center gap-3">
-          <img
-            src="/assets/aistudio/Pinoy_Big_Brother_eye__2025_.svg_e8903a32.png"
-            alt="PBB House Logo"
-            className="w-11 h-9 object-contain shrink-0"
-          />
-          <div>
-            <div className="text-[10px] font-mono-tech uppercase tracking-[0.2em] text-[#facc15]">
-              Bahay ni Kuya
-            </div>
-            <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#f8fafc] leading-tight">
-              Game Paused
-            </h2>
-          </div>
-        </div>
+      <div className="game-panel-enter w-full max-w-md max-h-[92dvh] overflow-y-auto house-scroll rounded-xl bg-[#080d18]/96 border border-white/12 shadow-[0_28px_80px_rgba(0,0,0,0.72)] overflow-hidden">
+        <div className="h-[2px] w-full bg-gradient-to-r from-[#facc15] via-[#38bdf8] to-transparent" />
 
-        <div className="grid grid-cols-2 gap-3 my-4 sm:my-5">
-          <div className="p-3 rounded-lg bg-white/5 border border-white/10">
-            <div className="text-[10px] font-mono-tech uppercase text-[#94a3b8]">Current Zone</div>
-            <div className="text-sm font-display font-bold text-[#f8fafc] mt-0.5 truncate">
-              {telemetry.roomName}
+        <div className="p-5 sm:p-6 space-y-5">
+          {/* Header with clean unboxed location metadata */}
+          <div className="flex items-center gap-3">
+            <img
+              src="/assets/aistudio/Pinoy_Big_Brother_eye__2025_.svg_e8903a32.png"
+              alt="PBB House Logo"
+              className="w-11 h-9 object-contain shrink-0"
+            />
+            <div className="min-w-0">
+              <h2 className="font-display text-xl font-extrabold text-[#f8fafc] leading-tight">
+                Paused
+              </h2>
+              <div className="flex items-center gap-1.5 text-xs text-[#94a3b8] mt-0.5 truncate">
+                <span className="text-[#e2e8f0] font-medium truncate">{telemetry.roomName}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono-tech">{telemetry.floor}F</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono-tech">
+                  {litCount}/{totalRooms} Lights
+                </span>
+              </div>
             </div>
           </div>
-          <div className="p-3 rounded-lg bg-white/5 border border-white/10">
-            <div className="text-[10px] font-mono-tech uppercase text-[#94a3b8]">
-              Active Lights
-            </div>
-            <div className="text-sm font-semibold font-mono-tech tabular-nums text-[#f8fafc] mt-0.5">
-              {litCount} / {totalRooms}
-            </div>
-          </div>
-        </div>
 
-        <div className="flex flex-col gap-2.5">
+          {/* Primary Resume CTA */}
           <button
             type="button"
             onClick={onResume}
-            className="w-full py-3 rounded-lg bg-gradient-to-r from-[#facc15] to-[#f59e0b] hover:from-[#fde047] hover:to-[#fbbf24] text-[#08101c] font-display font-extrabold text-sm tracking-wide uppercase flex items-center justify-center gap-2 shadow-[0_8px_22px_rgba(250,204,21,0.25)] cursor-pointer"
+            className="w-full py-3 rounded-xl bg-gradient-to-r from-[#facc15] to-[#f59e0b] hover:from-[#fde047] hover:to-[#fbbf24] text-[#08101c] font-display font-extrabold text-sm tracking-wide uppercase flex items-center justify-center gap-2 shadow-[0_10px_26px_rgba(250,204,21,0.24)] cursor-pointer transition-colors"
           >
             <Play className="w-4 h-4 fill-[#08101c]" />
             <span>Resume Game</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenModes}
-            className="w-full py-2.5 rounded-lg bg-[#0ea5e9]/18 hover:bg-[#0ea5e9]/28 border border-[#38bdf8]/60 text-[#e0f2fe] font-display font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Gamepad2 className="w-4 h-4 text-[#38bdf8]" />
-            <span>Game Modes &amp; Multiplayer</span>
-          </button>
+          {/* Organized 2x2 Quick Navigation Grid */}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => onOpenPanel('lobby')}
+              className="flex items-center gap-2.5 p-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-left transition-colors cursor-pointer"
+            >
+              <Gamepad2 className="w-4 h-4 text-[#38bdf8] shrink-0" />
+              <span className="font-display font-semibold text-xs text-[#f8fafc] truncate">
+                Modes &amp; Lobby
+              </span>
+            </button>
 
-          <button
-            type="button"
-            data-testid="pause-settings-btn"
-            onClick={onOpenSettings}
-            className="w-full py-2.5 rounded-lg bg-white/6 hover:bg-white/12 border border-white/15 text-[#f8fafc] font-display font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Settings className="w-4 h-4 text-[#94a3b8]" />
-            <span>Settings &amp; Controls</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => onOpenPanel('friends')}
+              className="flex items-center gap-2.5 p-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-left transition-colors cursor-pointer"
+            >
+              <Users className="w-4 h-4 text-[#4ade80] shrink-0" />
+              <span className="font-display font-semibold text-xs text-[#f8fafc] truncate">
+                Friends
+              </span>
+            </button>
 
-          <button
-            type="button"
-            onClick={onResetPosition}
-            className="w-full py-2.5 rounded-lg bg-white/6 hover:bg-white/12 border border-white/12 text-[#e2e8f0] font-medium text-sm flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span>Respawn in Living Area</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => onOpenPanel('character')}
+              className="flex items-center gap-2.5 p-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-left transition-colors cursor-pointer"
+            >
+              <UserRound className="w-4 h-4 text-[#f472b6] shrink-0" />
+              <span className="font-display font-semibold text-xs text-[#f8fafc] truncate">
+                Chibi Studio
+              </span>
+            </button>
 
-          <PWAInstallButton compact />
+            <button
+              type="button"
+              onClick={() => onOpenPanel('blueprint')}
+              className="flex items-center gap-2.5 p-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-left transition-colors cursor-pointer"
+            >
+              <MapIcon className="w-4 h-4 text-[#facc15] shrink-0" />
+              <span className="font-display font-semibold text-xs text-[#f8fafc] truncate">
+                Floor Map
+              </span>
+            </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={onReturnTitle}
-            className="w-full py-2.5 rounded-lg bg-white/4 hover:bg-white/10 border border-white/10 text-[#94a3b8] hover:text-white font-medium text-sm flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Home className="w-4 h-4" />
-            <span>Main Menu</span>
-          </button>
+          {/* Secondary Utility Actions */}
+          <div className="pt-2 border-t border-white/8 space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                data-testid="pause-settings-btn"
+                onClick={() => onOpenPanel('settings')}
+                className="py-2.5 px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-[#e2e8f0] font-display font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Settings className="w-3.5 h-3.5 text-[#94a3b8]" />
+                <span>Settings</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onOpenPanel('handbook')}
+                className="py-2.5 px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-[#e2e8f0] font-display font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-[#fde047]" />
+                <span>Handbook</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={onResetPosition}
+                className="py-2.5 px-3 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/8 text-[#cbd5e1] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Respawn</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onReturnTitle}
+                className="py-2.5 px-3 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/8 text-[#94a3b8] hover:text-white text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Home className="w-3.5 h-3.5" />
+                <span>Main Menu</span>
+              </button>
+            </div>
+
+            <PWAInstallButton compact />
+          </div>
         </div>
       </div>
     </div>

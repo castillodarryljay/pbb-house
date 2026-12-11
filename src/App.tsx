@@ -7,6 +7,8 @@ import { CctvConsoleOverlay } from './components/CctvConsoleOverlay';
 import { CharacterStudioModal } from './components/CharacterStudioModal';
 import { ControlRoomModal } from './components/ControlRoomModal';
 import { ElevatorPanelModal } from './components/ElevatorPanelModal';
+import { FriendsModal } from './components/FriendsModal';
+import { GameInviteToast } from './components/GameInviteToast';
 import { GameModeHud, type SoloChallengeState } from './components/GameModeHud';
 import { HandbookModal } from './components/HandbookModal';
 import { HudOverlay, type RadarMarker } from './components/HudOverlay';
@@ -83,6 +85,32 @@ import {
   transitionCountdownToPlaying,
   triggerLobbySabotage,
 } from './services/firebaseService';
+import {
+  getEffectivePresenceStatus,
+  normalizeFriendCode,
+  type FriendEdgeRecord,
+  type FriendRequestRecord,
+  type GameInviteRecord,
+  type PresenceStatus,
+  type PublicPlayerProfile,
+} from './engine/friendsTypes';
+import {
+  acceptFriendRequest,
+  cancelFriendRequest,
+  declineFriendRequest,
+  ensurePublicProfileAndFriendCode,
+  publishPresenceHeartbeat,
+  removeFriend,
+  respondToGameInvite,
+  sendFriendRequestByCode,
+  sendFriendRequestByUid,
+  sendGameInvite,
+  setPresenceOffline,
+  subscribeFriendPresences,
+  subscribeFriendRequests,
+  subscribeFriendsList,
+  subscribeIncomingGameInvites,
+} from './services/friendsService';
 
 const INITIAL_CCTV: CctvUiState = {
   activeCameraId: CCTV_CAMERAS[0].id,
@@ -223,16 +251,27 @@ export default function App() {
   const [initialJoinCode] = useState<string | null>(() =>
     parseJoinCodeFromUrl(window.location.search),
   );
+  const [initialAddFriendCode] = useState<string | null>(() => {
+    const raw = new URLSearchParams(window.location.search).get('addfriend');
+    const clean = raw ? normalizeFriendCode(raw) : '';
+    return clean.length === 8 ? clean : null;
+  });
   const [viewMode, setViewMode] = useState<AppViewMode>(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('autostart') === '1' || parseJoinCodeFromUrl(window.location.search)) {
+    if (
+      params.get('autostart') === '1' ||
+      parseJoinCodeFromUrl(window.location.search) ||
+      params.get('addfriend')
+    ) {
       return 'playing';
     }
     return 'title';
   });
-  const [activePanel, setActivePanel] = useState<ActivePanel>(() =>
-    parseJoinCodeFromUrl(window.location.search) ? 'lobby' : 'none',
-  );
+  const [activePanel, setActivePanel] = useState<ActivePanel>(() => {
+    if (parseJoinCodeFromUrl(window.location.search)) return 'lobby';
+    if (new URLSearchParams(window.location.search).get('addfriend')) return 'friends';
+    return 'none';
+  });
   const [systems, setSystems] = useState<HouseSystemsState>(loadSavedHouseSystems);
   const [userSettings, setUserSettings] = useState<UserSettings>(loadSavedUserSettings);
   const [chibiConfig, setChibiConfig] = useState<ChibiCharacterConfig>(loadSavedChibiConfig);
@@ -250,8 +289,17 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfileRecord | null>(null);
+  const [publicProfile, setPublicProfile] = useState<PublicPlayerProfile | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+
+  // Live Friends, Online Presence, Friend Requests & Game Invites State
+  const [friends, setFriends] = useState<FriendEdgeRecord[]>([]);
+  const [friendPresences, setFriendPresences] = useState<Record<string, PublicPlayerProfile>>({});
+  const [incomingFriendRequests, setIncomingFriendRequests] = useState<FriendRequestRecord[]>([]);
+  const [outgoingFriendRequests, setOutgoingFriendRequests] = useState<FriendRequestRecord[]>([]);
+  const [incomingGameInvites, setIncomingGameInvites] = useState<GameInviteRecord[]>([]);
+  const [presenceTickMs, setPresenceTickMs] = useState(() => Date.now());
 
   const [activeLobbyCode, setActiveLobbyCode] = useState<string | null>(null);
   const [lobby, setLobby] = useState<LobbyRecord | null>(null);
@@ -305,6 +353,12 @@ export default function App() {
       setFirebaseUser(user);
       if (!user) {
         setUserProfile(null);
+        setPublicProfile(null);
+        setFriends([]);
+        setFriendPresences({});
+        setIncomingFriendRequests([]);
+        setOutgoingFriendRequests([]);
+        setIncomingGameInvites([]);
         setActiveLobbyCode(null);
         setLobby(null);
         setLobbyPlayers([]);
@@ -320,6 +374,12 @@ export default function App() {
         const profile = await loadOrCreateUserProfile(user, chibiConfigRef.current);
         setUserProfile(profile);
         setChibiConfig(profile.chibiConfig);
+        const pub = await ensurePublicProfileAndFriendCode(
+          user.uid,
+          profile.displayName,
+          profile.photoURL,
+        );
+        setPublicProfile(pub);
         setAuthError(null);
       } catch (err) {
         setAuthError(err instanceof Error ? err.message : 'Failed to load profile.');
@@ -329,6 +389,117 @@ export default function App() {
     });
     return () => unsub();
   }, []);
+
+  // Periodic tick to recalculate stale online friend statuses & invite expirations
+  useEffect(() => {
+    const id = window.setInterval(() => setPresenceTickMs(Date.now()), 8000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Live Friends, Requests & Incoming Game Invites subscriptions
+  const seenInviteIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!firebaseUser || !isOnline) return;
+    const uid = firebaseUser.uid;
+    const unsubFriends = subscribeFriendsList(uid, setFriends, () => {});
+    const unsubReqs = subscribeFriendRequests(
+      uid,
+      setIncomingFriendRequests,
+      setOutgoingFriendRequests,
+      () => {},
+    );
+    const unsubInvites = subscribeIncomingGameInvites(
+      uid,
+      (invites) => {
+        for (const inv of invites) {
+          if (!seenInviteIdsRef.current.has(inv.id)) {
+            seenInviteIdsRef.current.add(inv.id);
+            engineRef.current?.playActionCue(true);
+          }
+        }
+        setIncomingGameInvites(invites);
+      },
+      () => {},
+    );
+    return () => {
+      unsubFriends();
+      unsubReqs();
+      unsubInvites();
+    };
+  }, [firebaseUser, isOnline]);
+
+  // Live per-friend Online Presence listeners
+  const friendUidsKey = useMemo(
+    () =>
+      friends
+        .map((f) => f.friendUid)
+        .sort()
+        .join(','),
+    [friends],
+  );
+  useEffect(() => {
+    if (!firebaseUser || !isOnline || !friendUidsKey) {
+      setFriendPresences({});
+      return;
+    }
+    const uids = friendUidsKey.split(',').filter(Boolean);
+    return subscribeFriendPresences(uids, setFriendPresences);
+  }, [firebaseUser, isOnline, friendUidsKey]);
+
+  // Publish live Online / In-Lobby / In-Game presence heartbeat every 25s + on status change
+  useEffect(() => {
+    if (!firebaseUser || !userProfile || !publicProfile || !isOnline) return;
+    const computePresence = (): {
+      status: PresenceStatus;
+      roomCode: string;
+      roomMode: GameModeId | '';
+      roomName: string;
+    } => {
+      const curLobby = lobbyRef.current;
+      if (curLobby) {
+        const inMatch =
+          curLobby.status === 'playing' ||
+          curLobby.status === 'countdown' ||
+          curLobby.status === 'meeting';
+        return {
+          status: inMatch ? 'in_game' : 'in_lobby',
+          roomCode: curLobby.code,
+          roomMode: curLobby.mode,
+          roomName: telemetryRef.current.roomName,
+        };
+      }
+      return {
+        status: 'online',
+        roomCode: '',
+        roomMode: '',
+        roomName: telemetryRef.current.roomName,
+      };
+    };
+
+    const beat = () => {
+      const p = computePresence();
+      void publishPresenceHeartbeat(
+        firebaseUser.uid,
+        userProfile.displayName,
+        userProfile.photoURL,
+        p.status,
+        p.roomCode,
+        p.roomMode,
+        p.roomName,
+      );
+    };
+
+    beat();
+    const id = window.setInterval(beat, 25_000);
+    const onBeforeUnload = () => {
+      void setPresenceOffline(firebaseUser.uid);
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+    };
+  }, [firebaseUser, userProfile, publicProfile, isOnline, lobby?.code, lobby?.status, lobby?.mode]);
 
   // Live Firestore Lobby subscription
   useEffect(() => {
@@ -1110,6 +1281,8 @@ export default function App() {
           handleToggleCameraMode();
         } else if (e.code === 'KeyG' && !e.repeat) {
           setActivePanel((p) => (p === 'lobby' ? 'none' : 'lobby'));
+        } else if (e.code === 'KeyF' && !e.repeat) {
+          setActivePanel((p) => (p === 'friends' ? 'none' : 'friends'));
         } else if (e.code === 'KeyH' && !e.repeat) {
           setActivePanel((p) => (p === 'handbook' ? 'none' : 'handbook'));
         } else if (e.code === 'KeyU' && !e.repeat) {
@@ -1171,6 +1344,9 @@ export default function App() {
   }, [showToast]);
 
   const handleSignOut = useCallback(async () => {
+    if (firebaseUser) {
+      await setPresenceOffline(firebaseUser.uid).catch(() => {});
+    }
     if (activeLobbyCode && firebaseUser) {
       await leaveMultiplayerLobby(activeLobbyCode, firebaseUser.uid).catch(() => {});
     }
@@ -1179,6 +1355,12 @@ export default function App() {
     setLobby(null);
     setLobbyPlayers([]);
     setLobbyEvents([]);
+    setPublicProfile(null);
+    setFriends([]);
+    setFriendPresences({});
+    setIncomingFriendRequests([]);
+    setOutgoingFriendRequests([]);
+    setIncomingGameInvites([]);
     showToast('Signed out');
   }, [activeLobbyCode, firebaseUser, showToast]);
 
@@ -1237,6 +1419,151 @@ export default function App() {
     setLobbyEvents([]);
     showToast('Left multiplayer room');
   }, [activeLobbyCode, firebaseUser, showToast]);
+
+  // Friends & Game Invites Handlers
+  const handleSendFriendRequestByCode = useCallback(
+    async (rawCode: string) => {
+      if (!publicProfile) throw new Error('Sign in with Google first.');
+      const res = await sendFriendRequestByCode(publicProfile, rawCode);
+      showToast(
+        res.status === 'auto_accepted'
+          ? `You and ${res.targetName} are now Housemate Friends!`
+          : `Friend request sent to ${res.targetName}!`,
+      );
+    },
+    [publicProfile, showToast],
+  );
+
+  const handleSendFriendRequestByUid = useCallback(
+    async (targetUid: string) => {
+      if (!publicProfile) throw new Error('Sign in with Google first.');
+      const res = await sendFriendRequestByUid(publicProfile, targetUid);
+      showToast(
+        res.status === 'auto_accepted'
+          ? `You and ${res.targetName} are now Housemate Friends!`
+          : `Friend request sent to ${res.targetName}!`,
+      );
+    },
+    [publicProfile, showToast],
+  );
+
+  const handleAcceptFriendRequest = useCallback(
+    async (req: FriendRequestRecord) => {
+      if (!publicProfile) return;
+      await acceptFriendRequest(req, publicProfile);
+      showToast(`Added ${req.fromName} to your Friends list!`);
+    },
+    [publicProfile, showToast],
+  );
+
+  const handleDeclineFriendRequest = useCallback(
+    async (requestId: string) => {
+      await declineFriendRequest(requestId);
+      showToast('Friend request declined');
+    },
+    [showToast],
+  );
+
+  const handleCancelFriendRequest = useCallback(
+    async (requestId: string) => {
+      await cancelFriendRequest(requestId);
+      showToast('Friend request canceled');
+    },
+    [showToast],
+  );
+
+  const handleRemoveFriend = useCallback(
+    async (friendUid: string, friendName: string) => {
+      if (!firebaseUser) return;
+      await removeFriend(firebaseUser.uid, friendUid);
+      showToast(`Removed ${friendName} from Friends`);
+    },
+    [firebaseUser, showToast],
+  );
+
+  const handleInviteFriendToGame = useCallback(
+    async (friend: FriendEdgeRecord, modeIfCreating: GameModeId) => {
+      if (!firebaseUser || !publicProfile) throw new Error('Sign in with Google first.');
+      let roomCode = lobbyRef.current?.code ?? '';
+      let mode: GameModeId = lobbyRef.current?.mode ?? modeIfCreating;
+      if (!roomCode) {
+        setSoloChallenge(null);
+        roomCode = await createMultiplayerLobby(
+          firebaseUser,
+          chibiConfigRef.current,
+          telemetryRef.current,
+          modeIfCreating,
+        );
+        setActiveLobbyCode(roomCode);
+        mode = modeIfCreating;
+      }
+      await sendGameInvite(
+        publicProfile,
+        friend.friendUid,
+        roomCode,
+        mode,
+        `Join my ${GAME_MODES[mode].shortName} match in Bahay ni Kuya!`,
+      );
+      showToast(`Sent ${GAME_MODES[mode].shortName} invite to ${friend.displayName}!`);
+    },
+    [firebaseUser, publicProfile, showToast],
+  );
+
+  const handleJoinFriendRoom = useCallback(
+    async (roomCode: string) => {
+      if (!firebaseUser) throw new Error('Sign in with Google first.');
+      if (activeLobbyCode && activeLobbyCode !== roomCode) {
+        await leaveMultiplayerLobby(activeLobbyCode, firebaseUser.uid).catch(() => {});
+      }
+      setSoloChallenge(null);
+      const joinedCode = await joinMultiplayerLobby(
+        roomCode,
+        firebaseUser,
+        chibiConfigRef.current,
+        telemetryRef.current,
+      );
+      setActiveLobbyCode(joinedCode);
+      document.body.dataset.state = 'playing';
+      setViewMode('playing');
+      setActivePanel('lobby');
+      showToast(`Joined friend's Room ${joinedCode}!`);
+    },
+    [firebaseUser, activeLobbyCode, showToast],
+  );
+
+  const handleAcceptGameInvite = useCallback(
+    async (invite: GameInviteRecord) => {
+      await respondToGameInvite(invite.id, 'accepted');
+      try {
+        await handleJoinFriendRoom(invite.roomCode);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Room is no longer active.');
+      }
+    },
+    [handleJoinFriendRoom, showToast],
+  );
+
+  const handleDeclineGameInvite = useCallback(
+    async (inviteId: string) => {
+      await respondToGameInvite(inviteId, 'declined');
+    },
+    [],
+  );
+
+  const friendUids = useMemo(() => friends.map((f) => f.friendUid), [friends]);
+  const onlineFriendsCount = useMemo(
+    () =>
+      friends.filter(
+        (f) => getEffectivePresenceStatus(friendPresences[f.friendUid], presenceTickMs) !== 'offline',
+      ).length,
+    [friends, friendPresences, presenceTickMs],
+  );
+  const activeIncomingInvites = useMemo(
+    () => incomingGameInvites.filter((inv) => inv.expiresAtMs > presenceTickMs),
+    [incomingGameInvites, presenceTickMs],
+  );
+  const pendingSocialCount = incomingFriendRequests.length + activeIncomingInvites.length;
+  const topLiveInvite = activePanel !== 'friends' ? activeIncomingInvites[0] ?? null : null;
 
   const localLobbyPlayer = userProfile
     ? lobbyPlayers.find((p) => p.uid === userProfile.uid) ?? null
@@ -1322,6 +1649,11 @@ export default function App() {
             setViewMode('playing');
             setActivePanel('lobby');
           }}
+          onOpenFriends={() => {
+            document.body.dataset.state = 'playing';
+            setViewMode('playing');
+            setActivePanel('friends');
+          }}
           onOpenHandbook={() => {
             document.body.dataset.state = 'playing';
             setViewMode('playing');
@@ -1340,6 +1672,8 @@ export default function App() {
           activeLobbyCode={activeLobbyCode}
           userDisplayName={userProfile?.displayName ?? null}
           userPhotoURL={userProfile?.photoURL ?? null}
+          onlineFriendsCount={onlineFriendsCount}
+          pendingSocialCount={pendingSocialCount}
         />
       )}
 
@@ -1355,6 +1689,8 @@ export default function App() {
             isLoggedIn={Boolean(userProfile)}
             lobbyCode={activeLobbyCode}
             playerCount={lobbyPlayers.length}
+            onlineFriendsCount={onlineFriendsCount}
+            pendingSocialCount={pendingSocialCount}
             currentViolations={currentViolations}
             radarMarkers={radarMarkers}
             poseTrayOpen={poseTrayOpen}
@@ -1455,9 +1791,46 @@ export default function App() {
               showToast('Free House Tour active');
             }
           }}
+          friendUids={friendUids}
+          onOpenFriends={() => setActivePanel('friends')}
+          onAddFriendByUid={handleSendFriendRequestByUid}
           onClose={() => setActivePanel('none')}
         />
       )}
+
+      {viewMode === 'playing' && activePanel === 'friends' && (
+        <FriendsModal
+          isOnline={isOnline}
+          profile={userProfile}
+          publicProfile={publicProfile}
+          authBusy={authBusy}
+          lobby={lobby}
+          friends={friends}
+          friendPresences={friendPresences}
+          incomingRequests={incomingFriendRequests}
+          outgoingRequests={outgoingFriendRequests}
+          incomingInvites={activeIncomingInvites}
+          initialAddCode={initialAddFriendCode}
+          onSignInGoogle={handleSignInGoogle}
+          onSendFriendRequestByCode={handleSendFriendRequestByCode}
+          onAcceptFriendRequest={handleAcceptFriendRequest}
+          onDeclineFriendRequest={handleDeclineFriendRequest}
+          onCancelFriendRequest={handleCancelFriendRequest}
+          onRemoveFriend={handleRemoveFriend}
+          onInviteFriendToGame={handleInviteFriendToGame}
+          onJoinFriendRoom={handleJoinFriendRoom}
+          onAcceptGameInvite={handleAcceptGameInvite}
+          onDeclineGameInvite={handleDeclineGameInvite}
+          onClose={() => setActivePanel('none')}
+        />
+      )}
+
+      {/* Floating Real-Time Incoming Game Invite Banner */}
+      <GameInviteToast
+        invite={topLiveInvite}
+        onAccept={handleAcceptGameInvite}
+        onDecline={handleDeclineGameInvite}
+      />
 
       {viewMode === 'playing' && activePanel === 'handbook' && (
         <HandbookModal
@@ -1621,13 +1994,9 @@ export default function App() {
           litCount={litCount}
           totalRooms={ROOMS.length}
           onResume={() => setViewMode('playing')}
-          onOpenModes={() => {
+          onOpenPanel={(panel) => {
             setViewMode('playing');
-            setActivePanel('lobby');
-          }}
-          onOpenSettings={() => {
-            setViewMode('playing');
-            setActivePanel('settings');
+            setActivePanel(panel);
           }}
           onResetPosition={() => {
             engineRef.current?.resetPlayerPosition();

@@ -327,12 +327,339 @@
         }
       },
       "required": ["id", "senderUid", "senderName", "type", "text", "createdAt"]
+    },
+    "PublicPlayerProfile": {
+      "title": "PublicPlayerProfile",
+      "description": "PII-free public housemate card and live online presence (no email stored).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "friendCode": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[A-Z0-9]{8}$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "photoURL": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["online", "in_lobby", "in_game", "offline"]
+        },
+        "roomCode": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 6
+        },
+        "roomMode": {
+          "type": "string",
+          "enum": [
+            "",
+            "free_roam",
+            "hide_and_seek",
+            "freeze_tag",
+            "impostor",
+            "task_rush",
+            "golden_medallion",
+            "kuya_says"
+          ]
+        },
+        "roomName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "lastSeenMs": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "friendCode",
+        "displayName",
+        "photoURL",
+        "status",
+        "roomCode",
+        "roomMode",
+        "roomName",
+        "lastSeenMs",
+        "updatedAt"
+      ]
+    },
+    "FriendCodeLookup": {
+      "title": "FriendCodeLookup",
+      "description": "Exact-match index mapping an 8-character Friend Code to a user's UID.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[A-Z0-9]{8}$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "uid", "createdAt"]
+    },
+    "FriendEdge": {
+      "title": "FriendEdge",
+      "description": "Mutual friendship record inside a player's friends subcollection.",
+      "type": "object",
+      "properties": {
+        "friendUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "photoURL": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "friendCode": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[A-Z0-9]{8}$"
+        },
+        "addedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["friendUid", "displayName", "photoURL", "friendCode", "addedAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Friend request between two housemates keyed by {fromUid}__{toUid}.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "fromPhotoURL": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "fromFriendCode": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 8
+        },
+        "toUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "toPhotoURL": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "toFriendCode": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 8
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "fromUid",
+        "fromName",
+        "fromPhotoURL",
+        "fromFriendCode",
+        "toUid",
+        "toName",
+        "toPhotoURL",
+        "toFriendCode",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GameInvite": {
+      "title": "GameInvite",
+      "description": "Real-time game lobby invitation sent between mutual friends.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "fromPhotoURL": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "toUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "free_roam",
+            "hide_and_seek",
+            "freeze_tag",
+            "impostor",
+            "task_rush",
+            "golden_medallion",
+            "kuya_says"
+          ]
+        },
+        "modeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined"]
+        },
+        "expiresAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "fromUid",
+        "fromName",
+        "fromPhotoURL",
+        "toUid",
+        "roomCode",
+        "mode",
+        "modeName",
+        "note",
+        "status",
+        "expiresAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/users/{uid}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Private user profile storing Google identity, saved 3D Chibi config, and career stats."
+    },
+    "/users/{uid}/friends/{friendUid}": {
+      "schema": { "$ref": "#/entities/FriendEdge" },
+      "description": "Mutual friends list for the user."
+    },
+    "/publicProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/PublicPlayerProfile" },
+      "description": "PII-free public player card and live online presence."
+    },
+    "/friendCodes/{code}": {
+      "schema": { "$ref": "#/entities/FriendCodeLookup" },
+      "description": "Direct exact-match Friend Code to UID lookup table."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Incoming and outgoing friend requests."
+    },
+    "/gameInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/GameInvite" },
+      "description": "Real-time game invitations between friends."
     },
     "/lobbies/{roomCode}": {
       "schema": { "$ref": "#/entities/MultiplayerLobby" },

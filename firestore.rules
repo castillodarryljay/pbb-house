@@ -180,6 +180,116 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidFriendCode(code) {
+      return code is string && code.size() == 8 && code.matches('^[A-Z0-9]{8}$');
+    }
+
+    function isValidPublicProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'friendCode', 'displayName', 'photoURL',
+          'status', 'roomCode', 'roomMode', 'roomName', 'lastSeenMs', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'friendCode', 'displayName', 'photoURL',
+          'status', 'roomCode', 'roomMode', 'roomName', 'lastSeenMs', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == uid
+        && data.uid == request.auth.uid
+        && isValidFriendCode(data.friendCode)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.status in ['online', 'in_lobby', 'in_game', 'offline']
+        && data.roomCode is string && data.roomCode.size() <= 6
+        && data.roomMode in [
+          '', 'free_roam', 'hide_and_seek', 'freeze_tag',
+          'impostor', 'task_rush', 'golden_medallion', 'kuya_says'
+        ]
+        && data.roomName is string && data.roomName.size() <= 40
+        && data.lastSeenMs is number && data.lastSeenMs >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendCodeDoc(data, code) {
+      return data.keys().hasAll(['code', 'uid', 'createdAt'])
+        && data.keys().hasOnly(['code', 'uid', 'createdAt'])
+        && isValidFriendCode(data.code)
+        && data.code == code
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFriendEdge(data, friendUid) {
+      return data.keys().hasAll(['friendUid', 'displayName', 'photoURL', 'friendCode', 'addedAt'])
+        && data.keys().hasOnly(['friendUid', 'displayName', 'photoURL', 'friendCode', 'addedAt'])
+        && isValidId(data.friendUid)
+        && data.friendUid == friendUid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && isValidFriendCode(data.friendCode)
+        && data.addedAt is timestamp;
+    }
+
+    function isValidFriendRequest(data, requestId) {
+      return data.keys().hasAll([
+          'id', 'fromUid', 'fromName', 'fromPhotoURL', 'fromFriendCode',
+          'toUid', 'toName', 'toPhotoURL', 'toFriendCode',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'fromUid', 'fromName', 'fromPhotoURL', 'fromFriendCode',
+          'toUid', 'toName', 'toPhotoURL', 'toFriendCode',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == requestId
+        && isValidId(data.fromUid)
+        && isValidId(data.toUid)
+        && data.fromUid != data.toUid
+        && requestId == (data.fromUid + '__' + data.toUid)
+        && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 50
+        && data.fromPhotoURL is string && data.fromPhotoURL.size() <= 500
+        && data.fromFriendCode is string && data.fromFriendCode.size() <= 8
+        && data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 50
+        && data.toPhotoURL is string && data.toPhotoURL.size() <= 500
+        && data.toFriendCode is string && data.toFriendCode.size() <= 8
+        && data.status in ['pending', 'accepted', 'declined']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGameInvite(data, inviteId) {
+      return data.keys().hasAll([
+          'id', 'fromUid', 'fromName', 'fromPhotoURL', 'toUid',
+          'roomCode', 'mode', 'modeName', 'note', 'status',
+          'expiresAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'fromUid', 'fromName', 'fromPhotoURL', 'toUid',
+          'roomCode', 'mode', 'modeName', 'note', 'status',
+          'expiresAtMs', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == inviteId
+        && isValidId(data.fromUid)
+        && isValidId(data.toUid)
+        && data.fromUid != data.toUid
+        && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 50
+        && data.fromPhotoURL is string && data.fromPhotoURL.size() <= 500
+        && isValidRoomCode(data.roomCode)
+        && data.mode in [
+          'free_roam', 'hide_and_seek', 'freeze_tag',
+          'impostor', 'task_rush', 'golden_medallion', 'kuya_says'
+        ]
+        && data.modeName is string && data.modeName.size() >= 1 && data.modeName.size() <= 50
+        && data.note is string && data.note.size() <= 120
+        && data.status in ['pending', 'accepted', 'declined']
+        && data.expiresAtMs is number && data.expiresAtMs > 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // Startup connectivity check document
     match /test/connection {
       allow get: if true;
@@ -207,6 +317,143 @@ service cloud.firestore {
           'displayName', 'email', 'photoURL', 'chibiConfig', 'stats', 'updatedAt'
         ]);
       allow delete: if isVerifiedUser() && isValidId(uid) && isOwner(uid);
+
+      // Mutual friends subcollection
+      match /friends/{friendUid} {
+        allow get: if isSignedIn() && isValidId(uid) && isValidId(friendUid) && isOwner(uid);
+        allow list: if isSignedIn() && isValidId(uid) && isOwner(uid);
+        allow create: if isVerifiedUser()
+          && isValidId(uid)
+          && isValidId(friendUid)
+          && uid != friendUid
+          && isValidFriendEdge(incoming(), friendUid)
+          && incoming().addedAt == request.time
+          && (
+            isOwner(uid)
+            || (
+              request.auth.uid == friendUid
+              && exists(/databases/$(database)/documents/friendRequests/$(uid + '__' + friendUid))
+              && getAfter(/databases/$(database)/documents/friendRequests/$(uid + '__' + friendUid)).data.status == 'accepted'
+            )
+          );
+        allow update: if isVerifiedUser()
+          && isValidId(uid)
+          && isValidId(friendUid)
+          && isOwner(uid)
+          && isValidFriendEdge(incoming(), friendUid)
+          && incoming().friendUid == existing().friendUid
+          && incoming().addedAt == existing().addedAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'photoURL', 'friendCode'
+          ]);
+        allow delete: if isVerifiedUser()
+          && isValidId(uid)
+          && isValidId(friendUid)
+          && (isOwner(uid) || request.auth.uid == friendUid);
+      }
+    }
+
+    // PII-Free Public Player Presence Cards (direct lookup by UID only, no blanket list)
+    match /publicProfiles/{uid} {
+      allow get: if isSignedIn() && isValidId(uid);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(uid)
+        && isOwner(uid)
+        && isValidPublicProfile(incoming(), uid)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(uid)
+        && isOwner(uid)
+        && isValidPublicProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().friendCode == existing().friendCode
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'photoURL', 'status', 'roomCode', 'roomMode',
+          'roomName', 'lastSeenMs', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(uid) && isOwner(uid);
+    }
+
+    // Exact-Match Friend Code Lookup Index (no scraping / list forbidden)
+    match /friendCodes/{code} {
+      allow get: if isSignedIn() && isValidFriendCode(code);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidFriendCode(code)
+        && isValidFriendCodeDoc(incoming(), code)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser()
+        && isValidFriendCode(code)
+        && existing().uid == request.auth.uid;
+    }
+
+    // Friend Requests (strictly visible to sender & recipient only)
+    match /friendRequests/{requestId} {
+      allow get: if isSignedIn()
+        && isValidId(requestId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow list: if isSignedIn()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidFriendRequest(incoming(), requestId)
+        && incoming().fromUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/publicProfiles/$(incoming().toUid));
+      allow update: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidFriendRequest(incoming(), requestId)
+        && incoming().id == existing().id
+        && incoming().fromUid == existing().fromUid
+        && incoming().toUid == existing().toUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status == 'pending'
+        && existing().toUid == request.auth.uid
+        && incoming().status in ['accepted', 'declined']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isVerifiedUser()
+        && isValidId(requestId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+
+    // Real-Time Game Invites (mutual friends only, linked to an existing lobby)
+    match /gameInvites/{inviteId} {
+      allow get: if isSignedIn()
+        && isValidId(inviteId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow list: if isSignedIn()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(inviteId)
+        && isValidGameInvite(incoming(), inviteId)
+        && incoming().fromUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && lobbyExists(incoming().roomCode)
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/friends/$(incoming().toUid));
+      allow update: if isVerifiedUser()
+        && isValidId(inviteId)
+        && isValidGameInvite(incoming(), inviteId)
+        && incoming().id == existing().id
+        && incoming().fromUid == existing().fromUid
+        && incoming().toUid == existing().toUid
+        && incoming().roomCode == existing().roomCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status == 'pending'
+        && existing().toUid == request.auth.uid
+        && incoming().status in ['accepted', 'declined']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isVerifiedUser()
+        && isValidId(inviteId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
     }
 
     // Multiplayer Lobbies keyed by 6-char pairing code
