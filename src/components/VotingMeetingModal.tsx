@@ -164,23 +164,29 @@ export const MatchOutcomeModal: React.FC<MatchOutcomeModalProps> = ({
   onPlayAgain,
   onOpenLobby,
 }) => {
+  const wLower = lobby.winner.toLowerCase();
+  const isPluralFaction = wLower === 'hiders' || wLower === 'housemates';
+  const headline = lobby.winner
+    ? `${lobby.winner} ${isPluralFaction ? 'Win!' : 'Wins!'}`
+    : 'Round Complete';
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Match Outcome"
-      className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-[#070a10]/88"
+      className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-[#050912]/86 backdrop-blur-sm"
     >
-      <div className="w-full max-w-md rounded-lg bg-[#0d1420] border border-[#facc15]/60 p-6 text-center space-y-4 shadow-2xl">
-        <div className="w-12 h-12 mx-auto rounded-full bg-[#241e0d] border border-[#facc15] flex items-center justify-center">
-          <Trophy className="w-6 h-6 text-[#facc15]" />
+      <div className="w-full max-w-md rounded-xl bg-[#090f1d]/96 border border-[#facc15]/65 p-6 text-center space-y-4 shadow-2xl">
+        <div className="w-14 h-14 mx-auto rounded-full bg-[#facc15]/15 border border-[#facc15]/80 flex items-center justify-center shadow-[0_0_24px_rgba(250,204,21,0.28)]">
+          <Trophy className="w-7 h-7 text-[#facc15]" />
         </div>
-        <div className="space-y-1">
-          <div className="text-xs font-mono-tech uppercase tracking-widest text-[#38bdf8]">
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-mono-tech uppercase tracking-[0.22em] text-[#38bdf8]">
             Kuya&apos;s Official Verdict
           </div>
-          <h2 className="font-display text-2xl font-bold text-[#f8fafc] uppercase">
-            {lobby.winner ? `${lobby.winner} win!` : 'Round Complete'}
+          <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#f8fafc] uppercase">
+            {headline}
           </h2>
           <p className="text-xs sm:text-sm text-[#cbd5e1] leading-relaxed">
             {lobby.winnerReason}
@@ -191,7 +197,7 @@ export const MatchOutcomeModal: React.FC<MatchOutcomeModalProps> = ({
           <button
             type="button"
             onClick={onOpenLobby}
-            className="px-4 py-2.5 rounded-md bg-[#16273d] hover:bg-[#1e3756] border border-[#2d4868] text-xs font-semibold text-[#f8fafc] cursor-pointer"
+            className="px-4 py-2.5 rounded-lg bg-white/8 hover:bg-white/15 border border-white/15 text-xs font-display font-semibold text-[#f8fafc] cursor-pointer"
           >
             Back to Lobby
           </button>
@@ -199,9 +205,9 @@ export const MatchOutcomeModal: React.FC<MatchOutcomeModalProps> = ({
             <button
               type="button"
               onClick={onPlayAgain}
-              className="px-4 py-2.5 rounded-md bg-[#facc15] hover:bg-[#fde047] text-[#08101c] text-xs font-semibold cursor-pointer"
+              className="px-4 py-2.5 rounded-lg bg-gradient-to-r from-[#facc15] to-[#f59e0b] hover:from-[#fde047] hover:to-[#fbbf24] text-[#08101c] text-xs font-display font-extrabold uppercase tracking-wide cursor-pointer"
             >
-              Reset for Next Round
+              Next Round
             </button>
           )}
         </div>

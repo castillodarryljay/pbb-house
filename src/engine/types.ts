@@ -304,6 +304,7 @@ export interface InteractPrompt {
     | 'appliance'
     | 'task_station'
     | 'tag_player'
+    | 'rescue_player'
     | 'eliminate_player'
     | 'report_body'
     | 'meeting_bell'

@@ -8,8 +8,8 @@ interface VirtualJoystickProps {
 }
 
 /**
- * Ergonomic 360° analog thumb joystick with pointer capture, deadzone,
- * smooth nonlinear response, and outer-rim sprint boost.
+ * Tactile 360° analog thumb joystick styled for real 3D mobile/tablet play:
+ * pointer capture, smooth nonlinear curve, subtle directional ticks, and outer-rim sprint boost.
  */
 export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ diameter, onMove }) => {
   const baseRef = useRef<HTMLDivElement | null>(null);
@@ -106,50 +106,52 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ diameter, onMo
       onPointerCancel={handlePointerUp}
       onTouchStart={(e) => e.stopPropagation()}
       onTouchMove={(e) => e.stopPropagation()}
-      className="relative rounded-full touch-none select-none flex items-center justify-center shrink-0 cursor-grab active:cursor-grabbing"
+      className="relative rounded-full touch-none select-none flex items-center justify-center shrink-0 cursor-grab active:cursor-grabbing backdrop-blur-sm"
       style={{
         width: `${diameter}px`,
         height: `${diameter}px`,
         background: knob.sprinting
-          ? 'radial-gradient(circle, rgba(250,204,21,0.16) 0%, rgba(11,17,28,0.84) 72%)'
-          : 'radial-gradient(circle, rgba(56,189,248,0.12) 0%, rgba(11,17,28,0.82) 72%)',
+          ? 'radial-gradient(circle, rgba(250,204,21,0.20) 0%, rgba(8,14,26,0.72) 72%)'
+          : 'radial-gradient(circle, rgba(56,189,248,0.14) 0%, rgba(8,14,26,0.68) 72%)',
         border: knob.sprinting
-          ? '2px solid rgba(250, 204, 21, 0.85)'
+          ? '2px solid rgba(250, 204, 21, 0.9)'
           : knob.active
-            ? '2px solid rgba(56, 189, 248, 0.85)'
-            : '1.5px solid rgba(100, 116, 139, 0.65)',
-        boxShadow: '0 8px 24px rgba(0,0,0,0.38)',
+            ? '2px solid rgba(56, 189, 248, 0.88)'
+            : '1.5px solid rgba(255, 255, 255, 0.22)',
+        boxShadow: knob.sprinting
+          ? '0 0 22px rgba(250, 204, 21, 0.28), inset 0 0 14px rgba(0, 0, 0, 0.45)'
+          : '0 8px 24px rgba(0, 0, 0, 0.42), inset 0 0 14px rgba(0, 0, 0, 0.45)',
       }}
     >
-      {/* Subtle inner guide ring */}
+      {/* Inner sprint threshold ring */}
       <div
         aria-hidden="true"
-        className="pointer-events-none rounded-full border border-white/12"
+        className="pointer-events-none rounded-full border border-dashed border-white/15"
         style={{
-          width: `${Math.round(diameter * 0.54)}px`,
-          height: `${Math.round(diameter * 0.54)}px`,
+          width: `${Math.round(diameter * 0.62)}px`,
+          height: `${Math.round(diameter * 0.62)}px`,
         }}
       />
 
-      {/* Crisp cardinal direction ticks */}
+      {/* Crisp directional ticks */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-[#38bdf8]/70"
+        className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 w-2 h-0.5 rounded-full bg-[#38bdf8]/80"
       />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-white/30"
+        className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 w-2 h-0.5 rounded-full bg-white/30"
       />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-white/30"
+        className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 w-0.5 h-2 rounded-full bg-white/30"
       />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-white/30"
+        className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 w-0.5 h-2 rounded-full bg-white/30"
       />
 
-      {/* Movable Analog Thumbstick Cap */}
+      {/* Movable Tactile Thumbstick Cap */}
       <div
         data-testid="virtual-joystick-knob"
         aria-hidden="true"
@@ -162,19 +164,21 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ diameter, onMo
             ? 'linear-gradient(145deg, #fde047 0%, #eab308 100%)'
             : knob.active
               ? 'linear-gradient(145deg, #38bdf8 0%, #0284c7 100%)'
-              : 'linear-gradient(145deg, #334155 0%, #1e293b 100%)',
-          border: knob.active ? '2px solid #ffffff' : '1.5px solid rgba(148, 163, 184, 0.75)',
-          boxShadow: knob.active
-            ? '0 4px 14px rgba(56, 189, 248, 0.45)'
-            : '0 4px 12px rgba(0, 0, 0, 0.45)',
+              : 'linear-gradient(145deg, rgba(51,65,85,0.94) 0%, rgba(15,23,42,0.96) 100%)',
+          border: knob.active ? '2px solid #ffffff' : '1.5px solid rgba(226, 232, 240, 0.55)',
+          boxShadow: knob.sprinting
+            ? '0 4px 16px rgba(250, 204, 21, 0.5)'
+            : knob.active
+              ? '0 4px 14px rgba(56, 189, 248, 0.45)'
+              : '0 4px 12px rgba(0, 0, 0, 0.5)',
         }}
       >
         <div
           className="rounded-full"
           style={{
-            width: `${Math.round(knobDiameter * 0.36)}px`,
-            height: `${Math.round(knobDiameter * 0.36)}px`,
-            backgroundColor: knob.active ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.18)',
+            width: `${Math.round(knobDiameter * 0.34)}px`,
+            height: `${Math.round(knobDiameter * 0.34)}px`,
+            backgroundColor: knob.active ? 'rgba(255,255,255,0.52)' : 'rgba(255,255,255,0.2)',
           }}
         />
       </div>

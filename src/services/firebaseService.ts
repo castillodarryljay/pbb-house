@@ -483,11 +483,17 @@ export async function startMultiplayerMatch(
       announcement:
         mode === 'hide_and_seek'
           ? `Hide & Seek begins! Hiders have ${meta.countdownSeconds}s to hide across Bahay ni Kuya!`
-          : mode === 'impostor'
-            ? 'Secret Housemate round starting! Complete Weekly Tasks and watch for suspicious moves.'
-            : mode === 'task_rush'
-              ? 'Ligtask Rush starting! Finish all Weekly Tasks before time expires!'
-              : 'Free Roam Tour live inside Bahay ni Kuya!',
+          : mode === 'freeze_tag'
+            ? `Freeze Tag begins! Runners have ${meta.countdownSeconds}s head start before IT is released!`
+            : mode === 'impostor'
+              ? 'Secret Housemate round starting! Complete Weekly Tasks and watch for suspicious moves.'
+              : mode === 'task_rush'
+                ? 'Ligtask Rush starting! Finish all Weekly Tasks before time expires!'
+                : mode === 'golden_medallion'
+                  ? 'Golden Medallion Hunt! Find hidden gold medallions around Bahay ni Kuya!'
+                  : mode === 'kuya_says'
+                    ? 'Kuya Says: Move on GALAW (Green), freeze dead on HINTO (Red)!'
+                    : 'Free Roam Tour live inside Bahay ni Kuya!',
       updatedAt: serverTimestamp(),
     });
 
@@ -514,7 +520,13 @@ export async function transitionCountdownToPlaying(code: string, mode: GameModeI
       announcement:
         mode === 'hide_and_seek'
           ? 'Countdown over — Seeker is released! Stay hidden!'
-          : `${meta.name} is now LIVE!`,
+          : mode === 'freeze_tag'
+            ? 'IT is loose! Dodge tags and rescue frozen teammates!'
+            : mode === 'golden_medallion'
+              ? 'Medallions are live across Bahay ni Kuya — hunt them down!'
+              : mode === 'kuya_says'
+                ? 'Kuya Says is LIVE! Watch the signal — freeze on RED!'
+                : `${meta.name} is now LIVE!`,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -538,23 +550,45 @@ export async function completeLobbyTask(
       updatedAt: serverTimestamp(),
     });
 
-    const isCrew = player.role !== 'impostor';
-    const nextTotal = isCrew ? lobby.tasksCompletedCount + 1 : lobby.tasksCompletedCount;
+    // Impostor fake tasks stay private for cover and do not advance crew task progress
+    if (player.role === 'impostor') {
+      return;
+    }
+
+    const updatedPlayers = allPlayers.map((p) =>
+      p.uid === player.uid ? { ...p, completedTaskIds: nextCompleted } : p,
+    );
+
+    const isIndividualRace =
+      lobby.mode === 'golden_medallion' || lobby.mode === 'kuya_says';
+    const nextTotal = isIndividualRace
+      ? Math.max(0, ...updatedPlayers.map((p) => p.completedTaskIds.length))
+      : updatedPlayers
+          .filter((p) => p.role !== 'impostor')
+          .reduce((acc, p) => acc + p.completedTaskIds.length, 0);
+
     const remainingMs = lobby.phaseEndsAtMs > 0 ? lobby.phaseEndsAtMs - Date.now() : 999999;
     const outcome = evaluateMatchOutcome(
       lobby.mode,
-      allPlayers,
+      updatedPlayers,
       lobby.totalTasksGoal,
       nextTotal,
       remainingMs,
     );
 
+    const actionNoun =
+      lobby.mode === 'golden_medallion'
+        ? `claimed ${taskTitle} (${nextCompleted.length}/${player.assignedTaskIds.length || lobby.totalTasksGoal})`
+        : lobby.mode === 'kuya_says'
+          ? `cleared checkpoint "${taskTitle}" (${nextCompleted.length}/${player.assignedTaskIds.length || lobby.totalTasksGoal})`
+          : `finished "${taskTitle}"`;
+
     await updateDoc(doc(db, 'lobbies', code), {
-      tasksCompletedCount: nextTotal,
+      tasksCompletedCount: Math.min(200, nextTotal),
       ...(outcome.ended
         ? { status: 'ended', winner: outcome.winner, winnerReason: outcome.winnerReason }
         : {}),
-      announcement: `${player.displayName} finished "${taskTitle}"!`,
+      announcement: outcome.ended ? outcome.winnerReason : `${player.displayName} ${actionNoun}!`,
       updatedAt: serverTimestamp(),
     });
 
@@ -563,7 +597,7 @@ export async function completeLobbyTask(
       player.uid,
       player.displayName,
       'task',
-      `${player.displayName} completed Weekly Task: ${taskTitle}`,
+      `${player.displayName} ${actionNoun}!`,
     );
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `lobbies/${code}`);
@@ -578,10 +612,14 @@ export async function performTagOrEliminate(
   allPlayers: LobbyPlayerRecord[],
 ): Promise<void> {
   const isHideSeek = lobby.mode === 'hide_and_seek';
+  const isFreezeTag = lobby.mode === 'freeze_tag';
+  const nextAlive = isFreezeTag ? true : false;
+  const nextCaught = isHideSeek || isFreezeTag ? true : false;
+
   try {
     await updateDoc(doc(db, 'lobbies', code, 'players', target.uid), {
-      alive: false,
-      caught: isHideSeek ? true : target.caught,
+      alive: nextAlive,
+      caught: nextCaught,
       updatedAt: serverTimestamp(),
     });
 
@@ -591,7 +629,7 @@ export async function performTagOrEliminate(
     });
 
     const updatedPlayers = allPlayers.map((p) =>
-      p.uid === target.uid ? { ...p, alive: false, caught: isHideSeek ? true : p.caught } : p,
+      p.uid === target.uid ? { ...p, alive: nextAlive, caught: nextCaught } : p,
     );
     const remainingMs = lobby.phaseEndsAtMs > 0 ? lobby.phaseEndsAtMs - Date.now() : 999999;
     const outcome = evaluateMatchOutcome(
@@ -616,10 +654,34 @@ export async function performTagOrEliminate(
       code,
       actor.uid,
       actor.displayName,
-      isHideSeek ? 'tag' : 'eliminate',
-      isHideSeek
-        ? `${actor.displayName} tagged ${target.displayName}!`
-        : `${target.displayName} was eliminated inside Bahay ni Kuya!`,
+      isHideSeek || isFreezeTag ? 'tag' : 'eliminate',
+      isFreezeTag
+        ? `${actor.displayName} froze ${target.displayName}! Teammates can unfreeze them!`
+        : isHideSeek
+          ? `${actor.displayName} tagged ${target.displayName}!`
+          : `${target.displayName} was eliminated inside Bahay ni Kuya!`,
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `lobbies/${code}/players/${target.uid}`);
+  }
+}
+
+export async function performRescuePlayer(
+  code: string,
+  rescuer: LobbyPlayerRecord,
+  target: LobbyPlayerRecord,
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'lobbies', code, 'players', target.uid), {
+      caught: false,
+      updatedAt: serverTimestamp(),
+    });
+    await sendLobbyEvent(
+      code,
+      rescuer.uid,
+      rescuer.displayName,
+      'tag',
+      `${rescuer.displayName} rescued and unfroze ${target.displayName}!`,
     );
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `lobbies/${code}/players/${target.uid}`);
@@ -703,9 +765,11 @@ export async function resolveEvictionMeeting(
   try {
     const batch = writeBatch(db);
     for (const p of players) {
+      const isNowDead = !p.alive || (evictedPlayer && p.uid === evictedPlayer.uid);
       batch.update(doc(db, 'lobbies', code, 'players', p.uid), {
         voteTargetUid: '',
         ...(evictedPlayer && p.uid === evictedPlayer.uid ? { alive: false } : {}),
+        ...(isNowDead ? { caught: true } : {}),
         updatedAt: serverTimestamp(),
       });
     }
@@ -784,18 +848,19 @@ export async function resetLobbyToWaiting(
 
 export async function concludeLobbyMatch(
   code: string,
+  hostUid: string,
   winner: string,
   winnerReason: string,
 ): Promise<void> {
   try {
     await updateDoc(doc(db, 'lobbies', code), {
       status: 'ended',
-      winner,
-      winnerReason,
-      announcement: winnerReason,
+      winner: clampStr(winner, 50, 'housemates'),
+      winnerReason: clampStr(winnerReason, 220, 'Round Complete'),
+      announcement: clampStr(winnerReason, 240, 'Round Complete'),
       updatedAt: serverTimestamp(),
     });
-    await sendLobbyEvent(code, 'kuya', 'Kuya', 'kuya', winnerReason);
+    await sendLobbyEvent(code, hostUid, 'Kuya', 'kuya', winnerReason);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `lobbies/${code}`);
   }
@@ -805,19 +870,49 @@ export async function recordViolationInLobby(
   code: string,
   player: LobbyPlayerRecord,
   reason: string,
+  lobby?: LobbyRecord,
+  allPlayers?: LobbyPlayerRecord[],
 ): Promise<void> {
   const nextViolations = Math.min(99, player.violations + 1);
+  const eliminatedByKuya = lobby?.mode === 'kuya_says' && nextViolations >= 3;
   try {
     await updateDoc(doc(db, 'lobbies', code, 'players', player.uid), {
       violations: nextViolations,
+      ...(eliminatedByKuya ? { alive: false } : {}),
       updatedAt: serverTimestamp(),
     });
+
+    if (eliminatedByKuya && lobby && allPlayers) {
+      const updatedPlayers = allPlayers.map((p) =>
+        p.uid === player.uid ? { ...p, violations: nextViolations, alive: false } : p,
+      );
+      const remainingMs = lobby.phaseEndsAtMs > 0 ? lobby.phaseEndsAtMs - Date.now() : 999999;
+      const outcome = evaluateMatchOutcome(
+        lobby.mode,
+        updatedPlayers,
+        lobby.totalTasksGoal,
+        lobby.tasksCompletedCount,
+        remainingMs,
+      );
+      if (outcome.ended) {
+        await updateDoc(doc(db, 'lobbies', code), {
+          status: 'ended',
+          winner: outcome.winner,
+          winnerReason: outcome.winnerReason,
+          announcement: outcome.winnerReason,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+
     await sendLobbyEvent(
       code,
       player.uid,
       player.displayName,
       'violation',
-      `Book of Infractions: ${player.displayName} logged a violation (${reason}) — Total: ${nextViolations}`,
+      eliminatedByKuya
+        ? `Kuya Says: ${player.displayName} hit 3/3 Red-Light strikes and was EVICTED!`
+        : `Book of Infractions: ${player.displayName} logged a violation (${reason}) — Total: ${nextViolations}`,
     );
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `lobbies/${code}/players/${player.uid}`);

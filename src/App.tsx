@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth } from './firebase';
 import { AccountLobbyModal } from './components/AccountLobbyModal';
@@ -9,7 +9,7 @@ import { ControlRoomModal } from './components/ControlRoomModal';
 import { ElevatorPanelModal } from './components/ElevatorPanelModal';
 import { GameModeHud, type SoloChallengeState } from './components/GameModeHud';
 import { HandbookModal } from './components/HandbookModal';
-import { HudOverlay } from './components/HudOverlay';
+import { HudOverlay, type RadarMarker } from './components/HudOverlay';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PauseModal } from './components/PauseModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -28,6 +28,7 @@ import {
   assignMatchRolesAndTasks,
   canAccessControlRoomPanels,
   evaluateMatchOutcome,
+  getKuyaLightState,
   parseJoinCodeFromUrl,
   type GameModeId,
   type LobbyEventRecord,
@@ -65,8 +66,10 @@ import {
   joinMultiplayerLobby,
   leaveMultiplayerLobby,
   loadOrCreateUserProfile,
+  performRescuePlayer,
   performTagOrEliminate,
   publishPlayerTransform,
+  recordViolationInLobby,
   resetLobbyToWaiting,
   resolveEvictionMeeting,
   saveUserProfileChibi,
@@ -195,15 +198,20 @@ const INITIAL_TELEMETRY: PlayerTelemetry = {
 };
 
 function buildSoloChallenge(mode: GameModeId): SoloChallengeState | null {
-  if (mode !== 'task_rush') return null;
-  const assign = assignMatchRolesAndTasks(['solo_local'], 'task_rush');
+  if (mode !== 'task_rush' && mode !== 'golden_medallion' && mode !== 'kuya_says') {
+    return null;
+  }
+  const assign = assignMatchRolesAndTasks(['solo_local'], mode);
   const assignedTaskIds = assign.tasksByUid['solo_local'] ?? [];
+  const now = Date.now();
   return {
-    mode: 'task_rush',
+    mode,
     status: 'playing',
     assignedTaskIds,
     completedTaskIds: [],
-    endsAtMs: Date.now() + GAME_MODES.task_rush.durationSeconds * 1000,
+    startedAtMs: now,
+    endsAtMs: now + GAME_MODES[mode].durationSeconds * 1000,
+    strikes: 0,
     outcomeText: '',
   };
 }
@@ -552,7 +560,12 @@ export default function App() {
           );
           if (outcome.ended) {
             hostBusyRef.current = true;
-            void concludeLobbyMatch(curLobby.code, outcome.winner, outcome.winnerReason).finally(() => {
+            void concludeLobbyMatch(
+              curLobby.code,
+              curLobby.hostUid,
+              outcome.winner,
+              outcome.winnerReason,
+            ).finally(() => {
               hostBusyRef.current = false;
             });
           }
@@ -590,7 +603,8 @@ export default function App() {
         (w === 'seeker' && localP.role === 'seeker') ||
         (w === 'hiders' && localP.role === 'hider') ||
         (w === 'impostor' && localP.role === 'impostor') ||
-        (w === 'housemates' && localP.role !== 'impostor');
+        (w === 'housemates' && localP.role !== 'impostor') ||
+        w === localP.displayName.toLowerCase();
 
       const nextStats = {
         ...userProfile.stats,
@@ -614,20 +628,26 @@ export default function App() {
     }
   }, [lobby, lobbyPlayers, userProfile]);
 
-  // Solo Task Rush expiration watcher
+  // Solo Challenge expiration watcher (Task Rush, Golden Medallion, Kuya Says)
   useEffect(() => {
     if (!soloChallenge || soloChallenge.status !== 'playing') return;
     const id = window.setInterval(() => {
       setSoloChallenge((prev) => {
         if (!prev || prev.status !== 'playing') return prev;
         if (Date.now() >= prev.endsAtMs) {
+          const itemLabel =
+            prev.mode === 'golden_medallion'
+              ? 'Golden Medallions'
+              : prev.mode === 'kuya_says'
+                ? 'Kuya Checkpoints'
+                : 'Weekly Tasks';
           showToast(
-            `Time expired! Finished ${prev.completedTaskIds.length}/${prev.assignedTaskIds.length} Weekly Tasks.`,
+            `Time expired! Finished ${prev.completedTaskIds.length}/${prev.assignedTaskIds.length} ${itemLabel}.`,
           );
           return {
             ...prev,
             status: 'ended',
-            outcomeText: `Time's up! Completed ${prev.completedTaskIds.length}/${prev.assignedTaskIds.length} Weekly Tasks.`,
+            outcomeText: `Time's up! Completed ${prev.completedTaskIds.length}/${prev.assignedTaskIds.length} ${itemLabel}.`,
           };
         }
         return prev;
@@ -635,6 +655,111 @@ export default function App() {
     }, 350);
     return () => window.clearInterval(id);
   }, [soloChallenge, showToast]);
+
+  // Kuya Says: Red Light / Green Light movement detector (Solo + Multiplayer)
+  const kuyaLastPosRef = useRef<{ x: number; z: number } | null>(null);
+  const kuyaRedEnteredMsRef = useRef<number | null>(null);
+  const kuyaLastStrikeMsRef = useRef<number>(0);
+
+  useEffect(() => {
+    const isMultiKuya =
+      Boolean(
+        lobby &&
+          lobby.mode === 'kuya_says' &&
+          lobby.status === 'playing' &&
+          userProfile &&
+          lobbyPlayers.some((p) => p.uid === userProfile.uid && p.alive),
+      );
+    const isSoloKuya =
+      !isMultiKuya &&
+      Boolean(soloChallenge && soloChallenge.mode === 'kuya_says' && soloChallenge.status === 'playing');
+
+    if (viewMode !== 'playing' || activePanel !== 'none' || (!isMultiKuya && !isSoloKuya)) {
+      kuyaLastPosRef.current = null;
+      kuyaRedEnteredMsRef.current = null;
+      return;
+    }
+
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      const curLobby = lobbyRef.current;
+      const curSolo = soloChallengeRef.current;
+      const seedMs = isMultiKuya && curLobby
+        ? Math.max(0, curLobby.phaseEndsAtMs - GAME_MODES.kuya_says.durationSeconds * 1000)
+        : curSolo
+          ? curSolo.startedAtMs
+          : now;
+      const light = getKuyaLightState(now, seedMs);
+      const t = telemetryRef.current;
+
+      if (light.phase !== 'red') {
+        kuyaRedEnteredMsRef.current = null;
+        kuyaLastPosRef.current = { x: t.x, z: t.z };
+        return;
+      }
+
+      if (kuyaRedEnteredMsRef.current === null) {
+        kuyaRedEnteredMsRef.current = now;
+        kuyaLastPosRef.current = { x: t.x, z: t.z };
+        return;
+      }
+
+      // 420ms reaction grace after HINTO begins, 2.4s grace after a strike respawn
+      if (now - kuyaRedEnteredMsRef.current < 420 || now - kuyaLastStrikeMsRef.current < 2400) {
+        kuyaLastPosRef.current = { x: t.x, z: t.z };
+        return;
+      }
+
+      const prev = kuyaLastPosRef.current ?? { x: t.x, z: t.z };
+      const movedDist = Math.hypot(t.x - prev.x, t.z - prev.z);
+      if (movedDist > 0.22 || !t.grounded) {
+        kuyaLastStrikeMsRef.current = now;
+        kuyaLastPosRef.current = {
+          x: ROOM_MAP.living.spawnPoint.x,
+          z: ROOM_MAP.living.spawnPoint.z,
+        };
+        engineRef.current?.triggerKuyaStrikeFeedback(true);
+
+        if (isSoloKuya) {
+          setSoloChallenge((s) => {
+            if (!s || s.status !== 'playing' || s.mode !== 'kuya_says') return s;
+            const nextStrikes = s.strikes + 1;
+            if (nextStrikes >= 3) {
+              showToast('Evicted by Kuya! 3 strikes during HINTO (Red Light)!');
+              return {
+                ...s,
+                strikes: nextStrikes,
+                status: 'ended',
+                outcomeText: 'Evicted by Kuya! You moved 3 times during HINTO (Red Light)!',
+              };
+            }
+            showToast(`Kuya Strike ${nextStrikes}/3! Moved on RED — respawned in Living Area!`);
+            return { ...s, strikes: nextStrikes };
+          });
+        } else if (curLobby && userProfileRef.current) {
+          const curPlayers = lobbyPlayersRef.current;
+          const localP = curPlayers.find((p) => p.uid === userProfileRef.current?.uid);
+          if (localP && localP.alive) {
+            const nextStrikes = localP.violations + 1;
+            showToast(
+              nextStrikes >= 3
+                ? 'Strike 3/3! Kuya evicted you from the round!'
+                : `Kuya Strike ${nextStrikes}/3! Moved on RED — respawned in Living Area!`,
+            );
+            void recordViolationInLobby(
+              curLobby.code,
+              localP,
+              'Moved during Kuya Says Red Light',
+              curLobby,
+              curPlayers,
+            );
+          }
+        }
+      }
+    }, 140);
+
+    return () => window.clearInterval(id);
+  }, [lobby, lobbyPlayers, userProfile, soloChallenge, viewMode, activePanel, showToast]);
 
   // Enforce 2F Control Room restriction even if player steps out while console is open
   useEffect(() => {
@@ -722,18 +847,31 @@ export default function App() {
         if (!taskDef || curSolo.completedTaskIds.includes(targetId)) return;
         const nextCompleted = [...curSolo.completedTaskIds, targetId];
         const allDone = nextCompleted.length >= curSolo.assignedTaskIds.length;
+        engineRef.current?.playActionCue(true);
+
+        const winTitle =
+          curSolo.mode === 'golden_medallion'
+            ? `All ${curSolo.assignedTaskIds.length} Golden Medallions Found! Big Winner!`
+            : curSolo.mode === 'kuya_says'
+              ? `Kuya Says Mastered! Cleared all ${curSolo.assignedTaskIds.length} checkpoints!`
+              : `Ligtask Secured! Finished all ${curSolo.assignedTaskIds.length} Weekly Tasks!`;
+        const stepPrefix =
+          curSolo.mode === 'golden_medallion'
+            ? 'Medallion Claimed'
+            : curSolo.mode === 'kuya_says'
+              ? 'Checkpoint Cleared'
+              : 'Task Done';
+
         setSoloChallenge({
           ...curSolo,
           completedTaskIds: nextCompleted,
           status: allDone ? 'ended' : 'playing',
-          outcomeText: allDone
-            ? `Ligtask Secured! Finished all ${curSolo.assignedTaskIds.length} Weekly Tasks!`
-            : '',
+          outcomeText: allDone ? winTitle : '',
         });
         showToast(
           allDone
-            ? 'Ligtask Secured! You completed every Weekly Task!'
-            : `Task Done: ${taskDef.title} (${nextCompleted.length}/${curSolo.assignedTaskIds.length})`,
+            ? winTitle
+            : `${stepPrefix}: ${taskDef.title} (${nextCompleted.length}/${curSolo.assignedTaskIds.length})`,
         );
         return;
       }
@@ -748,7 +886,16 @@ export default function App() {
       if (kind === 'task_station') {
         const taskDef = HOUSE_TASKS.find((t) => t.id === targetId);
         if (!taskDef) return;
-        showToast(`Completed Weekly Task: ${taskDef.title}`);
+        engineRef.current?.playActionCue(true);
+        const toastLabel =
+          curLobby.mode === 'golden_medallion'
+            ? `Claimed Golden Medallion: ${taskDef.title}!`
+            : curLobby.mode === 'kuya_says'
+              ? `Checkpoint Cleared: ${taskDef.title}`
+              : localP.role === 'impostor'
+                ? `Fake Task Complete: ${taskDef.title}`
+                : `Completed Weekly Task: ${taskDef.title}`;
+        showToast(toastLabel);
         void completeLobbyTask(
           curLobby.code,
           localP,
@@ -763,12 +910,24 @@ export default function App() {
       if (kind === 'tag_player' || kind === 'eliminate_player') {
         const targetP = curPlayers.find((p) => p.uid === targetId);
         if (!targetP) return;
+        engineRef.current?.playActionCue(true);
         showToast(
-          kind === 'tag_player'
-            ? `Tagged ${targetP.displayName}!`
-            : `Eliminated ${targetP.displayName}!`,
+          curLobby.mode === 'freeze_tag'
+            ? `Froze ${targetP.displayName}!`
+            : kind === 'tag_player'
+              ? `Tagged ${targetP.displayName}!`
+              : `Eliminated ${targetP.displayName}!`,
         );
         void performTagOrEliminate(curLobby.code, localP, targetP, curLobby, curPlayers);
+        return;
+      }
+
+      if (kind === 'rescue_player') {
+        const targetP = curPlayers.find((p) => p.uid === targetId);
+        if (!targetP) return;
+        engineRef.current?.playActionCue(true);
+        showToast(`Rescued and unfroze ${targetP.displayName}!`);
+        void performRescuePlayer(curLobby.code, localP, targetP);
         return;
       }
 
@@ -796,6 +955,7 @@ export default function App() {
           showToast('Must be inside 2F Control Room to restore house systems!');
           return;
         }
+        engineRef.current?.playActionCue(true);
         showToast('Restored all House systems from 2F Control Room!');
         void triggerLobbySabotage(curLobby.code, localP.displayName, 'none');
       }
@@ -1084,6 +1244,65 @@ export default function App() {
   const currentViolations = localLobbyPlayer?.violations ?? userProfile?.stats.violations ?? 0;
   const litCount = ROOMS.filter((r) => systems.masterPower && systems.lights[r.id]?.on).length;
 
+  const radarMarkers = useMemo<RadarMarker[]>(() => {
+    const markers: RadarMarker[] = [];
+
+    // Objective markers (tasks, golden medallions, checkpoints)
+    const activeAssigned =
+      lobby && lobby.status === 'playing' && localLobbyPlayer
+        ? localLobbyPlayer.assignedTaskIds.filter(
+            (id) => !localLobbyPlayer.completedTaskIds.includes(id),
+          )
+        : soloChallenge && soloChallenge.status === 'playing'
+          ? soloChallenge.assignedTaskIds.filter(
+              (id) => !soloChallenge.completedTaskIds.includes(id),
+            )
+          : [];
+
+    for (const id of activeAssigned) {
+      const task = HOUSE_TASKS.find((t) => t.id === id);
+      if (!task) continue;
+      markers.push({
+        id: `obj_${task.id}`,
+        x: task.x,
+        z: task.z,
+        kind: task.kind === 'medallion' ? 'medallion' : 'task',
+      });
+    }
+
+    // Remote players on radar (fair visibility per game mode)
+    if (lobby && userProfile) {
+      const localIsSeeker = localLobbyPlayer?.role === 'seeker';
+      const activeStealthMode =
+        (lobby.mode === 'hide_and_seek' || lobby.mode === 'freeze_tag') &&
+        (lobby.status === 'playing' || lobby.status === 'countdown');
+
+      for (const p of lobbyPlayers) {
+        if (p.uid === userProfile.uid) continue;
+        if (!p.alive) continue;
+
+        if (activeStealthMode) {
+          if (localIsSeeker) {
+            // Never give away uncaught hiders on the Seeker's radar!
+            if (p.role === 'hider' && !p.caught) continue;
+          }
+          if (lobby.mode === 'freeze_tag' && p.caught) {
+            markers.push({ id: p.uid, x: p.x, z: p.z, kind: 'frozen' });
+            continue;
+          }
+          if (p.role === 'seeker') {
+            markers.push({ id: p.uid, x: p.x, z: p.z, kind: 'seeker' });
+            continue;
+          }
+        }
+
+        markers.push({ id: p.uid, x: p.x, z: p.z, kind: 'teammate' });
+      }
+    }
+
+    return markers;
+  }, [lobby, lobbyPlayers, localLobbyPlayer, soloChallenge, userProfile]);
+
   return (
     <div className="relative w-full h-[100dvh] overflow-hidden bg-[#0b0e13]">
       {/* Isolated WebGL Viewport Container */}
@@ -1137,6 +1356,7 @@ export default function App() {
             lobbyCode={activeLobbyCode}
             playerCount={lobbyPlayers.length}
             currentViolations={currentViolations}
+            radarMarkers={radarMarkers}
             poseTrayOpen={poseTrayOpen}
             onTogglePoseTray={() => setPoseTrayOpen((v) => !v)}
             onToggleCrouch={() => engineRef.current?.toggleCrouch()}
@@ -1156,6 +1376,8 @@ export default function App() {
 
           <GameModeHud
             lobby={lobby}
+            players={lobbyPlayers}
+            events={lobbyEvents}
             localPlayer={localLobbyPlayer}
             soloChallenge={soloChallenge}
             onTriggerSabotage={(kind: SabotageKind) => {
@@ -1163,7 +1385,10 @@ export default function App() {
               void triggerLobbySabotage(lobby.code, localLobbyPlayer.displayName, kind);
             }}
             onStopSoloChallenge={() => setSoloChallenge(null)}
-            onRestartSoloChallenge={() => setSoloChallenge(buildSoloChallenge('task_rush'))}
+            onRestartSoloChallenge={() =>
+              setSoloChallenge(buildSoloChallenge(soloChallenge?.mode ?? 'task_rush'))
+            }
+            onOpenModesMenu={() => setActivePanel('lobby')}
           />
         </>
       )}
@@ -1216,9 +1441,15 @@ export default function App() {
             );
           }}
           onStartSoloChallenge={(mode) => {
-            if (mode === 'task_rush') {
-              setSoloChallenge(buildSoloChallenge('task_rush'));
-              showToast('Ligtask Budget Rush started — follow the gold room beacons!');
+            if (mode === 'task_rush' || mode === 'golden_medallion' || mode === 'kuya_says') {
+              setSoloChallenge(buildSoloChallenge(mode));
+              const msg =
+                mode === 'golden_medallion'
+                  ? 'Golden Medallion Hunt started — follow the gold radar & coin beacons!'
+                  : mode === 'kuya_says'
+                    ? 'Kuya Says: Red Light, Green Light — FREEZE on HINTO!'
+                    : 'Ligtask Budget Rush started — follow the green task beacons!';
+              showToast(msg);
             } else {
               setSoloChallenge(null);
               showToast('Free House Tour active');
@@ -1390,6 +1621,10 @@ export default function App() {
           litCount={litCount}
           totalRooms={ROOMS.length}
           onResume={() => setViewMode('playing')}
+          onOpenModes={() => {
+            setViewMode('playing');
+            setActivePanel('lobby');
+          }}
           onOpenSettings={() => {
             setViewMode('playing');
             setActivePanel('settings');

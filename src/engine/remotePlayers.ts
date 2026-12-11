@@ -19,6 +19,7 @@ interface RemoteActorEntry {
   nameTex: THREE.CanvasTexture;
   nameMat: THREE.SpriteMaterial;
   downMarker: THREE.Mesh;
+  freezeRing: THREE.Mesh;
   labelSig: string;
   chibiSig: string;
   targetX: number;
@@ -36,6 +37,7 @@ interface RemoteActorEntry {
 
 interface TaskBeaconEntry {
   taskId: string;
+  kind: 'task' | 'medallion' | 'checkpoint';
   mesh: THREE.Mesh;
   ring: THREE.Mesh;
   x: number;
@@ -57,7 +59,7 @@ function paintNameplateTexture(
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  ctx.fillStyle = 'rgba(10, 16, 28, 0.86)';
+  ctx.fillStyle = 'rgba(8, 13, 24, 0.88)';
   ctx.beginPath();
   ctx.roundRect(12, 10, canvas.width - 24, canvas.height - 20, 14);
   ctx.fill();
@@ -89,8 +91,10 @@ export class RemotePlayersManager {
   private taskBeacons = new Map<string, TaskBeaconEntry>();
   private meetingBellMesh: THREE.Mesh;
   private beaconGeo: THREE.OctahedronGeometry;
+  private medallionGeo: THREE.CylinderGeometry;
   private beaconRingGeo: THREE.TorusGeometry;
   private downMarkerGeo: THREE.CylinderGeometry;
+  private freezeRingGeo: THREE.TorusGeometry;
 
   private activeMode: GameModeId = 'free_roam';
   private activeStatus: LobbyStatus = 'waiting';
@@ -99,8 +103,11 @@ export class RemotePlayersManager {
   constructor() {
     this.root.name = 'multiplayer_actors_and_beacons';
     this.beaconGeo = new THREE.OctahedronGeometry(0.18, 0);
-    this.beaconRingGeo = new THREE.TorusGeometry(0.32, 0.025, 8, 24);
+    this.medallionGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.06, 20);
+    this.medallionGeo.rotateX(Math.PI / 2);
+    this.beaconRingGeo = new THREE.TorusGeometry(0.34, 0.028, 8, 24);
     this.downMarkerGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.08, 18);
+    this.freezeRingGeo = new THREE.TorusGeometry(0.56, 0.055, 10, 28);
 
     const bellMat = new THREE.MeshStandardMaterial({
       color: 0xef4444,
@@ -125,21 +132,35 @@ export class RemotePlayersManager {
     status: LobbyStatus,
     localRole: PlayerRole,
   ): { badge: string; color: string } {
+    if (mode === 'freeze_tag' && status !== 'waiting') {
+      if (actor.role === 'seeker') return { badge: 'IT · SEEKER', color: '#ef4444' };
+      if (actor.caught) return { badge: 'FROZEN · RESCUE!', color: '#22d3ee' };
+      return { badge: 'RUNNER', color: '#4ade80' };
+    }
     if (!actor.alive) {
       return actor.caught
-        ? { badge: 'TAGGED', color: '#facc15' }
-        : { badge: 'EVICTED', color: '#ef4444' };
+        ? { badge: mode === 'hide_and_seek' ? 'TAGGED' : 'GHOST', color: '#facc15' }
+        : { badge: 'ELIMINATED', color: '#ef4444' };
     }
     if (mode === 'hide_and_seek' && status !== 'waiting') {
       if (actor.role === 'seeker') return { badge: 'SEEKER', color: '#ef4444' };
       return { badge: 'HIDER', color: '#38bdf8' };
     }
     if (mode === 'impostor' && status !== 'waiting') {
-      // Only fellow Impostors see the Impostor tag!
       if (localRole === 'impostor' && actor.role === 'impostor') {
         return { badge: 'IMPOSTOR', color: '#ef4444' };
       }
       return { badge: 'HOUSEMATE', color: '#38bdf8' };
+    }
+    if (mode === 'golden_medallion' && status === 'playing') {
+      const count = actor.completedTaskIds?.length ?? 0;
+      return { badge: `★ ${count} MEDAL${count === 1 ? '' : 'S'}`, color: '#facc15' };
+    }
+    if (mode === 'kuya_says' && status === 'playing') {
+      return {
+        badge: actor.violations > 0 ? `STRIKES ${actor.violations}/3` : 'RUNNER',
+        color: actor.violations >= 2 ? '#f87171' : '#c084fc',
+      };
     }
     if (actor.ready && status === 'waiting') {
       return { badge: 'READY', color: '#22c55e' };
@@ -205,13 +226,26 @@ export class RemotePlayersManager {
         const downMat = new THREE.MeshStandardMaterial({
           color: 0xef4444,
           emissive: 0xef4444,
-          emissiveIntensity: 1.2,
-          roughness: 0.4,
+          emissiveIntensity: 1.35,
+          roughness: 0.35,
         });
         const downMarker = new THREE.Mesh(this.downMarkerGeo, downMat);
         downMarker.position.set(p.x, 0.05, p.z);
         downMarker.visible = false;
-        this.root.add(rig.root, downMarker);
+
+        const freezeMat = new THREE.MeshStandardMaterial({
+          color: 0x22d3ee,
+          emissive: 0x06b6d4,
+          emissiveIntensity: 1.7,
+          roughness: 0.2,
+          metalness: 0.3,
+        });
+        const freezeRing = new THREE.Mesh(this.freezeRingGeo, freezeMat);
+        freezeRing.rotation.x = Math.PI / 2;
+        freezeRing.position.set(p.x, 0.14, p.z);
+        freezeRing.visible = false;
+
+        this.root.add(rig.root, downMarker, freezeRing);
 
         entry = {
           uid: p.uid,
@@ -220,6 +254,7 @@ export class RemotePlayersManager {
           nameTex,
           nameMat,
           downMarker,
+          freezeRing,
           labelSig,
           chibiSig,
           targetX: p.x,
@@ -253,7 +288,6 @@ export class RemotePlayersManager {
         }
         const nowJumping = Boolean(p.jumping || p.y > 0.1);
         if (nowJumping && !entry.wasJumping) {
-          // Guarantee visible jump arc even if the remote jump happens rapidly between network packets
           entry.jumpArcTimer = 0.44;
         }
         entry.wasJumping = nowJumping;
@@ -264,31 +298,46 @@ export class RemotePlayersManager {
         entry.data = p;
       }
 
-      // Visibility: hide Hider nameplates from Seeker at far range during Hide & Seek,
-      // and show red report marker when eliminated in Impostor mode.
-      const isEliminatedInImpostor = mode === 'impostor' && status === 'playing' && !p.alive;
-      entry.downMarker.visible = isEliminatedInImpostor;
-      if (isEliminatedInImpostor) {
+      // Only show reportable body marker when freshly eliminated (not yet cleared by a meeting)
+      const isReportableBody =
+        mode === 'impostor' && status === 'playing' && !p.alive && !p.caught;
+      entry.downMarker.visible = isReportableBody;
+      if (isReportableBody) {
         entry.downMarker.position.set(p.x, 0.05, p.z);
       }
 
-      if (mode === 'hide_and_seek' && status === 'playing' && localRole === 'seeker' && p.role === 'hider') {
-        entry.nameSprite.visible = false;
-      } else {
-        entry.nameSprite.visible = true;
+      // Freeze Tag glowing cyan ice ring around frozen runners
+      const isFrozenRunner =
+        mode === 'freeze_tag' && status === 'playing' && p.alive && p.caught;
+      entry.freezeRing.visible = isFrozenRunner;
+      if (isFrozenRunner) {
+        entry.freezeRing.position.set(p.x, 0.14, p.z);
       }
 
-      entry.rig.setVisible(p.alive || !isEliminatedInImpostor);
+      // Hide Hider nameplates from Seeker during Hide & Seek
+      if (
+        mode === 'hide_and_seek' &&
+        status === 'playing' &&
+        localRole === 'seeker' &&
+        p.role === 'hider'
+      ) {
+        entry.nameSprite.visible = false;
+      } else {
+        entry.nameSprite.visible = p.alive || isReportableBody;
+      }
+
+      entry.rig.setVisible(p.alive);
     }
 
     // Remove departed players
     for (const [uid, entry] of this.actors.entries()) {
       if (!seen.has(uid)) {
-        this.root.remove(entry.rig.root, entry.downMarker);
+        this.root.remove(entry.rig.root, entry.downMarker, entry.freezeRing);
         entry.rig.dispose();
         entry.nameTex.dispose();
         entry.nameMat.dispose();
         (entry.downMarker.material as THREE.Material).dispose();
+        (entry.freezeRing.material as THREE.Material).dispose();
         this.actors.delete(uid);
       }
     }
@@ -319,25 +368,42 @@ export class RemotePlayersManager {
       if (this.taskBeacons.has(id)) continue;
       const task = HOUSE_TASKS.find((t) => t.id === id);
       if (!task) continue;
+
+      const kind: TaskBeaconEntry['kind'] =
+        task.kind === 'medallion' || mode === 'golden_medallion'
+          ? 'medallion'
+          : mode === 'kuya_says'
+            ? 'checkpoint'
+            : 'task';
+
+      const mainHex =
+        kind === 'medallion' ? 0xfacc15 : kind === 'checkpoint' ? 0xa855f7 : 0x38bdf8;
+      const ringHex =
+        kind === 'medallion' ? 0xf59e0b : kind === 'checkpoint' ? 0x22c55e : 0xfacc15;
+
       const mat = new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: 0x38bdf8,
-        emissiveIntensity: 1.5,
-        roughness: 0.2,
+        color: mainHex,
+        emissive: mainHex,
+        emissiveIntensity: kind === 'medallion' ? 1.85 : 1.5,
+        roughness: kind === 'medallion' ? 0.18 : 0.25,
+        metalness: kind === 'medallion' ? 0.72 : 0.15,
       });
       const ringMat = new THREE.MeshStandardMaterial({
-        color: 0xfacc15,
-        emissive: 0xfacc15,
-        emissiveIntensity: 1.1,
+        color: ringHex,
+        emissive: ringHex,
+        emissiveIntensity: 1.2,
         roughness: 0.3,
       });
-      const mesh = new THREE.Mesh(this.beaconGeo, mat);
+      const mesh = new THREE.Mesh(
+        kind === 'medallion' ? this.medallionGeo : this.beaconGeo,
+        mat,
+      );
       mesh.position.set(task.x, task.y + 0.55, task.z);
       const ring = new THREE.Mesh(this.beaconRingGeo, ringMat);
       ring.rotation.x = Math.PI / 2;
       ring.position.set(task.x, 0.04, task.z);
       this.root.add(mesh, ring);
-      this.taskBeacons.set(id, { taskId: id, mesh, ring, x: task.x, y: task.y, z: task.z });
+      this.taskBeacons.set(id, { taskId: id, kind, mesh, ring, x: task.x, y: task.y, z: task.z });
     }
 
     this.meetingBellMesh.visible = mode === 'impostor' && status === 'playing';
@@ -397,12 +463,17 @@ export class RemotePlayersManager {
         elapsed,
         pose,
       );
+
+      if (entry.freezeRing.visible) {
+        entry.freezeRing.position.set(entry.currentX, 0.16 + Math.sin(elapsed * 4.5) * 0.06, entry.currentZ);
+        entry.freezeRing.rotation.z = elapsed * 1.4;
+      }
     });
 
     this.taskBeacons.forEach((b) => {
-      b.mesh.rotation.y += dt * 2.2;
-      b.mesh.position.y = b.y + 0.55 + Math.sin(elapsed * 3.1) * 0.1;
-      const pulse = 0.92 + Math.sin(elapsed * 4.0) * 0.12;
+      b.mesh.rotation.y += dt * (b.kind === 'medallion' ? 2.8 : 2.1);
+      b.mesh.position.y = b.y + 0.55 + Math.sin(elapsed * 3.2) * 0.11;
+      const pulse = 0.92 + Math.sin(elapsed * 4.2) * 0.14;
       b.ring.scale.setScalar(pulse);
     });
 
@@ -439,15 +510,15 @@ export class RemotePlayersManager {
       return null;
     }
 
-    // 2. Impostor mode: Report eliminated player body within 2.5m
+    // 2. Impostor mode: Report freshly eliminated player body within 2.55m
     if (this.activeMode === 'impostor' && localPlayer.alive && this.activeStatus === 'playing') {
       for (const entry of this.actors.values()) {
-        if (!entry.data.alive) {
+        if (!entry.data.alive && !entry.data.caught) {
           const dist = Math.hypot(entry.data.x - px, entry.data.z - pz);
           if (dist <= 2.55) {
             return {
               id: `report_${entry.uid}`,
-              label: `${entry.data.displayName} (Eliminated)`,
+              label: `${entry.data.displayName} (Down)`,
               actionHint: 'Report Body',
               kind: 'report_body',
               targetId: entry.uid,
@@ -457,21 +528,21 @@ export class RemotePlayersManager {
       }
     }
 
-    // 3. Seeker tagging Hider in Hide & Seek
+    // 3. Seeker tagging Hider / Runner in Hide & Seek or Freeze Tag
     if (
-      this.activeMode === 'hide_and_seek' &&
+      (this.activeMode === 'hide_and_seek' || this.activeMode === 'freeze_tag') &&
       this.activeStatus === 'playing' &&
       this.localRole === 'seeker' &&
       localPlayer.alive
     ) {
       for (const entry of this.actors.values()) {
-        if (entry.data.alive && entry.data.role === 'hider') {
+        if (entry.data.alive && !entry.data.caught && entry.data.role === 'hider') {
           const dist = Math.hypot(entry.data.x - px, entry.data.z - pz);
-          if (dist <= 2.0) {
+          if (dist <= 2.15) {
             return {
               id: `tag_${entry.uid}`,
               label: entry.data.displayName,
-              actionHint: 'Tag Hider',
+              actionHint: this.activeMode === 'freeze_tag' ? 'Freeze Runner' : 'Tag Hider',
               kind: 'tag_player',
               targetId: entry.uid,
             };
@@ -480,7 +551,31 @@ export class RemotePlayersManager {
       }
     }
 
-    // 4. Impostor eliminating Crew (18s cooldown)
+    // 4. Freeze Tag: Free Runner rescuing a Frozen teammate within 2.25m
+    if (
+      this.activeMode === 'freeze_tag' &&
+      this.activeStatus === 'playing' &&
+      this.localRole === 'hider' &&
+      localPlayer.alive &&
+      !localPlayer.caught
+    ) {
+      for (const entry of this.actors.values()) {
+        if (entry.data.alive && entry.data.caught && entry.data.role === 'hider') {
+          const dist = Math.hypot(entry.data.x - px, entry.data.z - pz);
+          if (dist <= 2.25) {
+            return {
+              id: `rescue_${entry.uid}`,
+              label: `${entry.data.displayName} (Frozen)`,
+              actionHint: 'Unfreeze Teammate',
+              kind: 'rescue_player',
+              targetId: entry.uid,
+            };
+          }
+        }
+      }
+    }
+
+    // 5. Impostor eliminating Crew (18s cooldown)
     if (
       this.activeMode === 'impostor' &&
       this.activeStatus === 'playing' &&
@@ -492,7 +587,7 @@ export class RemotePlayersManager {
         for (const entry of this.actors.values()) {
           if (entry.data.alive && entry.data.role !== 'impostor') {
             const dist = Math.hypot(entry.data.x - px, entry.data.z - pz);
-            if (dist <= 2.05) {
+            if (dist <= 2.15) {
               return {
                 id: `elim_${entry.uid}`,
                 label: entry.data.displayName,
@@ -506,17 +601,22 @@ export class RemotePlayersManager {
       }
     }
 
-    // 5. Complete assigned Weekly Task station
-    if (localPlayer.alive) {
+    // 6. Complete assigned Weekly Task / Medallion / Checkpoint station
+    if (localPlayer.alive && !localPlayer.caught) {
       for (const b of this.taskBeacons.values()) {
         const dist = Math.hypot(b.x - px, b.z - pz);
-        if (dist <= 2.15) {
+        if (dist <= 2.2) {
           const task = HOUSE_TASKS.find((t) => t.id === b.taskId);
           if (task) {
             return {
               id: `task_${task.id}`,
               label: task.title,
-              actionHint: 'Complete Task',
+              actionHint:
+                b.kind === 'medallion'
+                  ? 'Collect Medallion'
+                  : b.kind === 'checkpoint'
+                    ? 'Clear Checkpoint'
+                    : 'Complete Task',
               kind: 'task_station',
               targetId: task.id,
             };
@@ -525,14 +625,14 @@ export class RemotePlayersManager {
       }
     }
 
-    // 6. Emergency Meeting Bell (Living Coffee Table or Confession Desk) in Impostor mode
+    // 7. Emergency Meeting Bell (Living Coffee Table or Confession Desk) in Impostor mode
     if (this.activeMode === 'impostor' && this.activeStatus === 'playing' && localPlayer.alive) {
       const dLiving = Math.hypot(EMERGENCY_BUTTON_POS.x - px, EMERGENCY_BUTTON_POS.z - pz);
       const dConfession = Math.hypot(CONFESSION_SUMMON_POS.x - px, CONFESSION_SUMMON_POS.z - pz);
-      if (dLiving <= 2.1 || dConfession <= 2.1) {
+      if (dLiving <= 2.15 || dConfession <= 2.15) {
         return {
           id: 'meeting_bell',
-          label: dConfession <= 2.1 ? CONFESSION_SUMMON_POS.label : EMERGENCY_BUTTON_POS.label,
+          label: dConfession <= 2.15 ? CONFESSION_SUMMON_POS.label : EMERGENCY_BUTTON_POS.label,
           actionHint: 'Call Eviction Meeting',
           kind: 'meeting_bell',
           targetId: 'emergency_meeting',
@@ -549,6 +649,7 @@ export class RemotePlayersManager {
       entry.nameTex.dispose();
       entry.nameMat.dispose();
       (entry.downMarker.material as THREE.Material).dispose();
+      (entry.freezeRing.material as THREE.Material).dispose();
     });
     this.actors.clear();
     this.taskBeacons.forEach((b) => {
@@ -557,8 +658,10 @@ export class RemotePlayersManager {
     });
     this.taskBeacons.clear();
     this.beaconGeo.dispose();
+    this.medallionGeo.dispose();
     this.beaconRingGeo.dispose();
     this.downMarkerGeo.dispose();
+    this.freezeRingGeo.dispose();
     this.meetingBellMesh.geometry.dispose();
     (this.meetingBellMesh.material as THREE.Material).dispose();
   }

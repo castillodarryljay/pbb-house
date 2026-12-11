@@ -222,11 +222,11 @@ export const AccountLobbyModal: React.FC<AccountLobbyModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="PBB House Account & Multiplayer Lobby"
-      className="fixed inset-0 z-30 flex items-center justify-center p-2.5 sm:p-6 bg-[#070a10]/85"
+      className="fixed inset-0 z-30 flex items-center justify-center p-2.5 sm:p-6 bg-[#050912]/82 backdrop-blur-sm"
     >
-      <div className="w-full max-w-5xl max-h-[94dvh] flex flex-col rounded-lg bg-[#0d1420] border border-[#2d3b52] shadow-2xl overflow-hidden">
+      <div className="w-full max-w-5xl max-h-[94dvh] flex flex-col rounded-xl bg-[#090f1d]/96 border border-white/15 shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-[#1f2b3d] bg-[#101827]">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-white/10 bg-[#0d1628]">
           <div className="flex items-center gap-3 min-w-0">
             <img
               src="/assets/aistudio/Pinoy_Big_Brother_eye__2025_.svg_e8903a32.png"
@@ -234,11 +234,11 @@ export const AccountLobbyModal: React.FC<AccountLobbyModalProps> = ({
               className="w-9 h-7 object-contain shrink-0"
             />
             <div className="min-w-0">
-              <h2 className="font-display text-base sm:text-xl font-semibold text-[#f8fafc] truncate">
-                Bahay ni Kuya — Account &amp; Multiplayer Hub
+              <h2 className="font-display text-base sm:text-xl font-bold text-[#f8fafc] truncate">
+                Bahay ni Kuya — Game Modes &amp; Multiplayer Hub
               </h2>
               <p className="text-[11px] sm:text-xs text-[#94a3b8] truncate">
-                Google Account Profile · 6-Digit Pairing Code &amp; QR Invite · 4 Housemate Modes
+                7 Game Modes · 6-Char Pairing Code &amp; QR Invite · Google Cloud Profile
               </p>
             </div>
           </div>
@@ -246,7 +246,7 @@ export const AccountLobbyModal: React.FC<AccountLobbyModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close Account & Multiplayer Hub"
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-md bg-[#172030] hover:bg-[#233046] border border-[#334155] flex items-center justify-center text-[#cbd5e1] hover:text-white cursor-pointer shrink-0"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-white/8 hover:bg-white/15 border border-white/15 flex items-center justify-center text-[#cbd5e1] hover:text-white cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -368,48 +368,76 @@ export const AccountLobbyModal: React.FC<AccountLobbyModalProps> = ({
               )}
             </div>
 
-            {/* Solo / Offline Mini-Game Launcher */}
-            <div className="p-4 rounded-lg bg-[#111a2b] border border-[#243247] space-y-2.5">
+            {/* Solo / Offline Mini-Game Launcher (4 Playable Solo Modes) */}
+            <div className="p-4 rounded-xl bg-[#0e1728] border border-white/10 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono-tech uppercase tracking-wider text-[#facc15]">
-                  Solo / Offline Modes
+                  Solo &amp; Offline Games
                 </span>
                 <Sparkles className="w-3.5 h-3.5 text-[#facc15]" />
               </div>
               <p className="text-xs text-[#94a3b8]">
-                Play immediately on your own — even offline when installed as a PWA.
+                Play anytime on your own — works 100% offline when installed as an app.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onStartSoloChallenge('task_rush');
-                    onClose();
-                  }}
-                  className={`px-3 py-2.5 rounded-md border text-left cursor-pointer ${
-                    soloModeActive === 'task_rush'
-                      ? 'bg-[#143d2b] border-[#22c55e] text-white'
-                      : 'bg-[#162236] hover:bg-[#1e3250] border-[#2b3f5e] text-[#f8fafc]'
-                  }`}
-                >
-                  <div className="text-xs font-semibold">Ligtask Budget Rush</div>
-                  <div className="text-[11px] text-[#94a3b8] mt-0.5">5 rooms · 150s timer</div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onStartSoloChallenge('free_roam');
-                    onClose();
-                  }}
-                  className={`px-3 py-2.5 rounded-md border text-left cursor-pointer ${
-                    soloModeActive === 'free_roam' || !soloModeActive
-                      ? 'bg-[#17304d] border-[#38bdf8] text-white'
-                      : 'bg-[#162236] hover:bg-[#1e3250] border-[#2b3f5e] text-[#f8fafc]'
-                  }`}
-                >
-                  <div className="text-xs font-semibold">Free House Tour</div>
-                  <div className="text-[11px] text-[#94a3b8] mt-0.5">All 16 rooms open</div>
-                </button>
+                {(
+                  [
+                    {
+                      id: 'task_rush' as GameModeId,
+                      title: 'Ligtask Budget Rush',
+                      sub: '5 weekly tasks · 150s',
+                      accent: '#22c55e',
+                    },
+                    {
+                      id: 'golden_medallion' as GameModeId,
+                      title: 'Golden Medallion Hunt',
+                      sub: '8 hidden medallions · 150s',
+                      accent: '#f59e0b',
+                    },
+                    {
+                      id: 'kuya_says' as GameModeId,
+                      title: 'Kuya Says: Freeze!',
+                      sub: 'Red/Green light · 3 lives',
+                      accent: '#a855f7',
+                    },
+                    {
+                      id: 'free_roam' as GameModeId,
+                      title: 'Free House Tour',
+                      sub: 'All 16 rooms & 2F CCTV',
+                      accent: '#38bdf8',
+                    },
+                  ] as const
+                ).map((item) => {
+                  const isActive =
+                    item.id === 'free_roam'
+                      ? !soloModeActive || soloModeActive === 'free_roam'
+                      : soloModeActive === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        onStartSoloChallenge(item.id);
+                        onClose();
+                      }}
+                      className={`px-3 py-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-white/10 text-white'
+                          : 'bg-[#09101d] hover:bg-white/8 border-white/10 text-[#f1f5f9]'
+                      }`}
+                      style={isActive ? { borderColor: item.accent } : undefined}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: item.accent }}
+                        />
+                        <span className="text-xs font-display font-bold truncate">{item.title}</span>
+                      </div>
+                      <div className="text-[11px] text-[#94a3b8] mt-0.5 truncate">{item.sub}</div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -427,10 +455,10 @@ export const AccountLobbyModal: React.FC<AccountLobbyModalProps> = ({
                   </p>
                 </div>
 
-                {/* Game Mode Selector for Host */}
+                {/* Game Mode Selector for Host (All 7 Modes) */}
                 <div className="space-y-2">
-                  <div className="text-xs font-mono-tech uppercase tracking-wider text-[#94a3b8]">
-                    Select Game Mode
+                  <div className="flex items-center justify-between text-xs font-mono-tech uppercase tracking-wider text-[#94a3b8]">
+                    <span>Select Multiplayer Mode (7 Games)</span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {(Object.values(GAME_MODES) as Array<(typeof GAME_MODES)[GameModeId]>).map(
@@ -441,19 +469,26 @@ export const AccountLobbyModal: React.FC<AccountLobbyModalProps> = ({
                             key={m.id}
                             type="button"
                             onClick={() => setSelectedMode(m.id)}
-                            className={`p-3 rounded-md border text-left transition-colors cursor-pointer ${
+                            className={`p-3 rounded-lg border text-left transition-all cursor-pointer ${
                               active
-                                ? 'bg-[#17304d] border-[#38bdf8] text-white'
-                                : 'bg-[#0d1420] border-[#243247] text-[#cbd5e1] hover:border-[#475569]'
+                                ? 'bg-[#14253e] text-white shadow-md'
+                                : 'bg-[#09101d] border-white/10 text-[#cbd5e1] hover:border-white/25'
                             }`}
+                            style={
+                              active
+                                ? { borderColor: m.accentHex }
+                                : { borderTop: `2px solid ${m.accentHex}` }
+                            }
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-semibold">{m.name}</span>
-                              <span className="text-[10px] font-mono-tech text-[#94a3b8]">
-                                {m.minPlayers}+ players
+                              <span className="text-xs font-display font-bold truncate">
+                                {m.name}
+                              </span>
+                              <span className="text-[10px] font-mono-tech text-[#94a3b8] shrink-0">
+                                {m.minPlayers}+ P
                               </span>
                             </div>
-                            <p className="text-[11px] text-[#94a3b8] mt-1 leading-snug">
+                            <p className="text-[11px] text-[#94a3b8] mt-1 leading-snug line-clamp-2">
                               {m.summary}
                             </p>
                           </button>

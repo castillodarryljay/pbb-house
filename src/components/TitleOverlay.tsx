@@ -192,7 +192,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
                   )}
                 </div>
                 <div className="text-[10px] sm:text-[11px] text-[#94a3b8] truncate">
-                  Hide &amp; Seek · Impostor · Ligtask · QR &amp; Pairing Code
+                  7 Modes · Hide &amp; Seek · Freeze Tag · Impostor · Kuya Says
                 </div>
               </div>
             </div>

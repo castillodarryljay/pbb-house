@@ -72,6 +72,7 @@ function dampAngle(current: number, target: number, lambda: number, dt: number):
 export type GameActionKind =
   | 'task_station'
   | 'tag_player'
+  | 'rescue_player'
   | 'eliminate_player'
   | 'report_body'
   | 'meeting_bell'
@@ -1131,6 +1132,17 @@ export class HouseEngine {
     this.teleportToRoom('living');
   }
 
+  public triggerKuyaStrikeFeedback(resetToLiving = true) {
+    this.audio.playDoorSound(false, true);
+    if (resetToLiving) {
+      this.teleportToRoom('living');
+    }
+  }
+
+  public playActionCue(positive = true) {
+    this.audio.playApplianceChime(positive);
+  }
+
   public setAllDoorsOpen(open: boolean) {
     this.built.doors.forEach((door) => {
       if (!open || !this.systems.doorLocks[door.def.lockGroup]) {
@@ -1172,10 +1184,18 @@ export class HouseEngine {
     } else if (prompt.kind === 'door') {
       const door = this.built.doors.get(prompt.targetId);
       if (!door) return;
-      const locked = this.systems.doorLocks[door.def.lockGroup];
+      const lockedBySabotage =
+        this.multiplayerMeta.sabotage === 'lockdown' &&
+        door.def.lockGroup !== 'elevator' &&
+        door.def.lockGroup !== 'control_room';
+      const locked = this.systems.doorLocks[door.def.lockGroup] || lockedBySabotage;
       if (locked && door.targetOpen === 0) {
         this.audio.playDoorSound(false, true);
-        this.callbacks.onToast(`${door.def.label} is locked by Control Room.`);
+        this.callbacks.onToast(
+          lockedBySabotage
+            ? `${door.def.label} sealed by Sabotage Lockdown — override in 2F Control Room!`
+            : `${door.def.label} is locked by Control Room.`,
+        );
         return;
       }
       door.targetOpen = door.targetOpen > 0.5 ? 0 : 1;
@@ -1205,6 +1225,7 @@ export class HouseEngine {
     } else if (
       prompt.kind === 'task_station' ||
       prompt.kind === 'tag_player' ||
+      prompt.kind === 'rescue_player' ||
       prompt.kind === 'eliminate_player' ||
       prompt.kind === 'report_body' ||
       prompt.kind === 'meeting_bell' ||
@@ -1302,9 +1323,17 @@ export class HouseEngine {
       }
     }
 
-    // Update Door Lock LEDs
+    // Update Door Lock LEDs & close non-elevator doors during Sabotage Lockdown
+    const lockdownSabotage = this.multiplayerMeta.sabotage === 'lockdown';
     this.built.doors.forEach((door) => {
-      const locked = sys.doorLocks[door.def.lockGroup];
+      const lockedBySab =
+        lockdownSabotage &&
+        door.def.lockGroup !== 'elevator' &&
+        door.def.lockGroup !== 'control_room';
+      if (lockedBySab) {
+        door.targetOpen = 0;
+      }
+      const locked = sys.doorLocks[door.def.lockGroup] || lockedBySab;
       const mat = door.lockLed.material as THREE.MeshStandardMaterial;
       mat.color.setHex(locked ? 0xef4444 : 0x22c55e);
       mat.emissive.setHex(locked ? 0xef4444 : 0x22c55e);
@@ -1661,8 +1690,9 @@ export class HouseEngine {
       this.built.bath2ShowerStream.rotation.y += dt * 4.5;
     }
 
-    // 5. Lockdown Alarm Beacons
-    const alarmFlash = this.systems.alarmMode
+    // 5. Lockdown Alarm Beacons (Control Room alarm OR Impostor Lockdown Sabotage)
+    const alarmActive = this.systems.alarmMode || this.multiplayerMeta.sabotage === 'lockdown';
+    const alarmFlash = alarmActive
       ? 0.4 + Math.max(0, Math.sin(this.elapsed * 7.5)) * 2.4
       : 0.06;
     for (const bm of this.built.alarmBeacons) {
@@ -2027,13 +2057,22 @@ export class HouseEngine {
       const kbRight =
         (this.keysHeld.has('KeyD') ? 1 : 0) - (this.keysHeld.has('KeyA') ? 1 : 0);
       const seekerFrozenInCountdown =
-        this.multiplayerMeta.mode === 'hide_and_seek' &&
+        (this.multiplayerMeta.mode === 'hide_and_seek' ||
+          this.multiplayerMeta.mode === 'freeze_tag') &&
         this.multiplayerMeta.status === 'countdown' &&
         this.multiplayerMeta.localPlayer?.role === 'seeker';
-      const forward = seekerFrozenInCountdown
+      const frozenInFreezeTag =
+        this.multiplayerMeta.mode === 'freeze_tag' &&
+        this.multiplayerMeta.status === 'playing' &&
+        Boolean(this.multiplayerMeta.localPlayer?.caught);
+      const movementLocked = seekerFrozenInCountdown || frozenInFreezeTag;
+      if (movementLocked) {
+        this.jumpQueued = false;
+      }
+      const forward = movementLocked
         ? 0
         : THREE.MathUtils.clamp(kbForward + this.virtualForward, -1, 1);
-      const right = seekerFrozenInCountdown
+      const right = movementLocked
         ? 0
         : THREE.MathUtils.clamp(kbRight + this.virtualRight, -1, 1);
       const sprint =

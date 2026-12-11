@@ -1,9 +1,18 @@
 import type { ChibiCharacterConfig, PlayerPose, PlayerPosture, RoomId } from './types';
 
-export type GameModeId = 'free_roam' | 'hide_and_seek' | 'impostor' | 'task_rush';
+export type GameModeId =
+  | 'free_roam'
+  | 'hide_and_seek'
+  | 'freeze_tag'
+  | 'impostor'
+  | 'task_rush'
+  | 'golden_medallion'
+  | 'kuya_says';
+
 export type LobbyStatus = 'waiting' | 'countdown' | 'playing' | 'meeting' | 'ended';
 export type PlayerRole = 'housemate' | 'seeker' | 'hider' | 'impostor' | 'kuya';
 export type SabotageKind = 'none' | 'lights_out' | 'lockdown';
+export type KuyaLightPhase = 'green' | 'yellow' | 'red';
 
 export interface PlayerStats {
   gamesPlayed: number;
@@ -135,13 +144,16 @@ export interface HouseTaskDef {
   y: number;
   z: number;
   durationLabel: string;
+  kind?: 'task' | 'medallion';
 }
 
 export interface GameModeMeta {
   id: GameModeId;
   name: string;
+  shortName: string;
   tagalogTitle: string;
   minPlayers: number;
+  soloSupported: boolean;
   summary: string;
   durationSeconds: number;
   countdownSeconds: number;
@@ -152,10 +164,12 @@ export const GAME_MODES: Record<GameModeId, GameModeMeta> = {
   free_roam: {
     id: 'free_roam',
     name: 'House Tour & Roleplay',
+    shortName: 'Free Roam',
     tagalogTitle: 'Bahay ni Kuya Free Roam',
     minPlayers: 1,
+    soloSupported: true,
     summary:
-      'Explore all 16 rooms together, customize Chibi looks, sit/lie anywhere, and operate the 2F Control Room.',
+      'Explore all 16 rooms together, customize Chibi looks, pose or chill anywhere, and run the 2F Control Room.',
     durationSeconds: 0,
     countdownSeconds: 3,
     accentHex: '#38bdf8',
@@ -163,21 +177,38 @@ export const GAME_MODES: Record<GameModeId, GameModeMeta> = {
   hide_and_seek: {
     id: 'hide_and_seek',
     name: 'PBB Hide & Seek',
+    shortName: 'Hide & Seek',
     tagalogTitle: 'Taguan sa Bahay ni Kuya',
     minPlayers: 2,
+    soloSupported: false,
     summary:
-      'Hiders scatter across 1F rooms during the 15s countdown. The Seeker hunts and tags hiders before Kuya’s timer expires.',
+      'Hiders scatter during a 15s veiled countdown while the Seeker waits. Stay hidden until Kuya’s timer expires!',
     durationSeconds: 180,
     countdownSeconds: 15,
     accentHex: '#facc15',
   },
+  freeze_tag: {
+    id: 'freeze_tag',
+    name: 'PBB Freeze Tag',
+    shortName: 'Freeze Tag',
+    tagalogTitle: 'Tumbang / Agawan Tag',
+    minPlayers: 2,
+    soloSupported: false,
+    summary:
+      'One Seeker freezes Runners on touch. Free teammates can rescue frozen friends — freeze everyone at once to win!',
+    durationSeconds: 180,
+    countdownSeconds: 10,
+    accentHex: '#06b6d4',
+  },
   impostor: {
     id: 'impostor',
-    name: 'Secret Housemate (Impostor)',
+    name: 'Secret Housemate',
+    shortName: 'Impostor',
     tagalogTitle: 'Lihim na Kasabwat',
     minPlayers: 3,
+    soloSupported: false,
     summary:
-      'Housemates complete Weekly Tasks while Secret Impostors eliminate players & sabotage lights. Vote in Confession Meetings!',
+      'Finish Weekly Tasks while Secret Impostors eliminate housemates and sabotage lights or doors. Vote in Confession!',
     durationSeconds: 300,
     countdownSeconds: 8,
     accentHex: '#ef4444',
@@ -185,13 +216,41 @@ export const GAME_MODES: Record<GameModeId, GameModeMeta> = {
   task_rush: {
     id: 'task_rush',
     name: 'Ligtask Budget Rush',
-    tagalogTitle: 'Lingguhang Tungkulin Challenge',
+    shortName: 'Task Rush',
+    tagalogTitle: 'Lingguhang Tungkulin',
     minPlayers: 1,
+    soloSupported: true,
     summary:
-      'Race across rooms to finish all assigned Weekly Tasks before Kuya’s clock runs out and earn Ligtask immunity!',
+      'Race across rooms to finish all assigned Weekly Tasks before Kuya’s clock expires and earn Ligtask immunity!',
     durationSeconds: 150,
     countdownSeconds: 5,
     accentHex: '#22c55e',
+  },
+  golden_medallion: {
+    id: 'golden_medallion',
+    name: 'Golden Medallion Hunt',
+    shortName: 'Medallion Hunt',
+    tagalogTitle: 'Hanapan ng Medalyon',
+    minPlayers: 1,
+    soloSupported: true,
+    summary:
+      'Hunt glowing Golden PBB Medallions hidden inside secret corners of Bahay ni Kuya. First to collect all wins!',
+    durationSeconds: 150,
+    countdownSeconds: 5,
+    accentHex: '#f59e0b',
+  },
+  kuya_says: {
+    id: 'kuya_says',
+    name: 'Kuya Says: Freeze!',
+    shortName: 'Kuya Says',
+    tagalogTitle: 'Hinto! Galaw! ni Kuya',
+    minPlayers: 1,
+    soloSupported: true,
+    summary:
+      'Red Light, Green Light inside the house! Sprint on GALAW, stop dead on HINTO — 3 strikes and you are evicted!',
+    durationSeconds: 150,
+    countdownSeconds: 5,
+    accentHex: '#a855f7',
   },
 };
 
@@ -206,6 +265,7 @@ export const HOUSE_TASKS: HouseTaskDef[] = [
     y: 1.05,
     z: 10.65,
     durationLabel: 'Quick Action',
+    kind: 'task',
   },
   {
     id: 'task_laundry_wash',
@@ -217,6 +277,7 @@ export const HOUSE_TASKS: HouseTaskDef[] = [
     y: 1.0,
     z: 5.3,
     durationLabel: 'Quick Action',
+    kind: 'task',
   },
   {
     id: 'task_gym_cardio',
@@ -228,6 +289,7 @@ export const HOUSE_TASKS: HouseTaskDef[] = [
     y: 1.05,
     z: 16.5,
     durationLabel: 'Quick Action',
+    kind: 'task',
   },
   {
     id: 'task_storage_crates',
@@ -239,6 +301,7 @@ export const HOUSE_TASKS: HouseTaskDef[] = [
     y: 1.05,
     z: -10.5,
     durationLabel: 'Quick Action',
+    kind: 'task',
   },
   {
     id: 'task_living_tidy',
@@ -250,6 +313,7 @@ export const HOUSE_TASKS: HouseTaskDef[] = [
     y: 0.72,
     z: 14.35,
     durationLabel: 'Quick Action',
+    kind: 'task',
   },
   {
     id: 'task_garden_plants',
@@ -261,6 +325,7 @@ export const HOUSE_TASKS: HouseTaskDef[] = [
     y: 0.95,
     z: 14.2,
     durationLabel: 'Quick Action',
+    kind: 'task',
   },
   {
     id: 'task_dining_set',
@@ -272,6 +337,7 @@ export const HOUSE_TASKS: HouseTaskDef[] = [
     y: 0.95,
     z: 16.2,
     durationLabel: 'Quick Action',
+    kind: 'task',
   },
   {
     id: 'task_sauna_heat',
@@ -283,6 +349,7 @@ export const HOUSE_TASKS: HouseTaskDef[] = [
     y: 0.95,
     z: 5.8,
     durationLabel: 'Quick Action',
+    kind: 'task',
   },
   {
     id: 'task_girls_vanity',
@@ -294,6 +361,7 @@ export const HOUSE_TASKS: HouseTaskDef[] = [
     y: 1.1,
     z: 2.35,
     durationLabel: 'Quick Action',
+    kind: 'task',
   },
   {
     id: 'task_boys_wardrobe',
@@ -305,6 +373,7 @@ export const HOUSE_TASKS: HouseTaskDef[] = [
     y: 1.1,
     z: -0.6,
     durationLabel: 'Quick Action',
+    kind: 'task',
   },
   {
     id: 'task_activity_stage',
@@ -316,6 +385,7 @@ export const HOUSE_TASKS: HouseTaskDef[] = [
     y: 0.95,
     z: -22.8,
     durationLabel: 'Quick Action',
+    kind: 'task',
   },
   {
     id: 'task_bath_sanitize',
@@ -327,6 +397,128 @@ export const HOUSE_TASKS: HouseTaskDef[] = [
     y: 1.05,
     z: 5.2,
     durationLabel: 'Quick Action',
+    kind: 'task',
+  },
+  // Golden Medallion Hunt locations (hidden across iconic Bahay ni Kuya rooms)
+  {
+    id: 'med_confession_chair',
+    title: 'Confession Room Medallion',
+    instruction: 'Hidden beside Kuya’s iconic Confession chair',
+    roomId: 'confession',
+    roomName: 'Confession Room',
+    x: 7.2,
+    y: 0.95,
+    z: -12.6,
+    durationLabel: 'Medallion',
+    kind: 'medallion',
+  },
+  {
+    id: 'med_sauna_bench',
+    title: 'Sauna Cedar Medallion',
+    instruction: 'Tucked near the glowing sauna ember rocks',
+    roomId: 'sauna',
+    roomName: 'Sauna',
+    x: -13.4,
+    y: 0.95,
+    z: 4.9,
+    durationLabel: 'Medallion',
+    kind: 'medallion',
+  },
+  {
+    id: 'med_activity_podium',
+    title: 'Arena Champion Medallion',
+    instruction: 'Placed at the center of the Activity Area stage',
+    roomId: 'activity',
+    roomName: 'Activity Area',
+    x: 1.8,
+    y: 0.95,
+    z: -19.5,
+    durationLabel: 'Medallion',
+    kind: 'medallion',
+  },
+  {
+    id: 'med_external_poolside',
+    title: 'External Den Medallion',
+    instruction: 'Glinting by the tropical loungers in External Den',
+    roomId: 'external_den',
+    roomName: 'External Den',
+    x: -12.8,
+    y: 0.95,
+    z: 11.4,
+    durationLabel: 'Medallion',
+    kind: 'medallion',
+  },
+  {
+    id: 'med_storage_vault',
+    title: 'Storage Vault Medallion',
+    instruction: 'Concealed among Kuya’s weekly supply crates',
+    roomId: 'storage',
+    roomName: 'Storage Room',
+    x: -6.2,
+    y: 0.95,
+    z: -9.8,
+    durationLabel: 'Medallion',
+    kind: 'medallion',
+  },
+  {
+    id: 'med_gym_weights',
+    title: 'Gym Iron Medallion',
+    instruction: 'Shining next to the Gym free-weight rack',
+    roomId: 'gym',
+    roomName: 'Gym Area',
+    x: 12.6,
+    y: 0.95,
+    z: 14.4,
+    durationLabel: 'Medallion',
+    kind: 'medallion',
+  },
+  {
+    id: 'med_girls_corner',
+    title: "Girls' Room Medallion",
+    instruction: "Tucked near the vanity mirror in Girls' Bedroom",
+    roomId: 'girls_bedroom',
+    roomName: "Girls' Bedroom",
+    x: -7.6,
+    y: 0.95,
+    z: 3.1,
+    durationLabel: 'Medallion',
+    kind: 'medallion',
+  },
+  {
+    id: 'med_boys_corner',
+    title: "Boys' Room Medallion",
+    instruction: "Tucked beside the green wardrobe in Boys' Bedroom",
+    roomId: 'boys_bedroom',
+    roomName: "Boys' Bedroom",
+    x: -7.6,
+    y: 0.95,
+    z: -2.4,
+    durationLabel: 'Medallion',
+    kind: 'medallion',
+  },
+  {
+    id: 'med_laundry_nook',
+    title: 'Laundry Spin Medallion',
+    instruction: 'Resting beside the Laundry area hampers',
+    roomId: 'laundry',
+    roomName: 'Laundry',
+    x: 9.6,
+    y: 0.95,
+    z: 6.4,
+    durationLabel: 'Medallion',
+    kind: 'medallion',
+  },
+  {
+    id: 'med_dining_banquet',
+    title: 'Banquet Hall Medallion',
+    instruction: 'Shining at the head of the Dining Area table',
+    roomId: 'dining',
+    roomName: 'Dining Area',
+    x: -3.2,
+    y: 0.95,
+    z: 17.6,
+    durationLabel: 'Medallion',
+    kind: 'medallion',
   },
 ];
 
@@ -345,6 +537,34 @@ export const CONFESSION_SUMMON_POS = {
   roomId: 'confession' as RoomId,
   label: 'Confession Room Kuya Desk',
 };
+
+/**
+ * Deterministic synced Kuya Says traffic-light cycle shared by Solo & Multiplayer clients.
+ * Every 8.2s cycle alternates: Green (4.1s) -> Yellow Warning (1.25s) -> Red Freeze (2.85s),
+ * with subtle per-cycle jitter seeded from round + cycle index so players stay alert!
+ */
+export function getKuyaLightState(
+  nowMs: number,
+  seedMs: number,
+): { phase: KuyaLightPhase; phaseRemainingMs: number; cycleIndex: number } {
+  const elapsed = Math.max(0, nowMs - seedMs);
+  const cycleMs = 8200;
+  const cycleIndex = Math.floor(elapsed / cycleMs);
+  const offset = elapsed % cycleMs;
+
+  // Slight deterministic variance in green duration (3.4s..4.5s) based on cycle index
+  const hash = Math.abs(Math.sin((cycleIndex + 1) * 12.9898 + (seedMs % 997)) * 43758.5453) % 1;
+  const greenMs = 3400 + Math.round(hash * 1100);
+  const yellowMs = 1250;
+
+  if (offset < greenMs) {
+    return { phase: 'green', phaseRemainingMs: greenMs - offset, cycleIndex };
+  }
+  if (offset < greenMs + yellowMs) {
+    return { phase: 'yellow', phaseRemainingMs: greenMs + yellowMs - offset, cycleIndex };
+  }
+  return { phase: 'red', phaseRemainingMs: cycleMs - offset, cycleIndex };
+}
 
 const PAIRING_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -398,14 +618,17 @@ export function createDefaultStats(): PlayerStats {
   };
 }
 
-function pickRandomTasks(count: number, rng: () => number): string[] {
-  const pool = [...HOUSE_TASKS];
+function pickRandomFromPool(poolInput: HouseTaskDef[], count: number, rng: () => number): string[] {
+  const pool = [...poolInput];
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
   return pool.slice(0, Math.min(count, pool.length)).map((t) => t.id);
 }
+
+const STANDARD_TASKS = HOUSE_TASKS.filter((t) => t.kind !== 'medallion');
+const MEDALLION_SPOTS = HOUSE_TASKS.filter((t) => t.kind === 'medallion');
 
 export interface RoleAssignmentResult {
   rolesByUid: Record<string, PlayerRole>;
@@ -435,12 +658,12 @@ export function assignMatchRolesAndTasks(
   if (mode === 'free_roam') {
     for (const uid of playerUids) {
       rolesByUid[uid] = 'housemate';
-      tasksByUid[uid] = pickRandomTasks(4, rng);
+      tasksByUid[uid] = pickRandomFromPool(STANDARD_TASKS, 4, rng);
     }
     return { rolesByUid, tasksByUid, totalTasksGoal: 0, seekerUid, impostorUids };
   }
 
-  if (mode === 'hide_and_seek') {
+  if (mode === 'hide_and_seek' || mode === 'freeze_tag') {
     seekerUid = ordered[0] ?? null;
     for (const uid of playerUids) {
       rolesByUid[uid] = uid === seekerUid ? 'seeker' : 'hider';
@@ -452,11 +675,32 @@ export function assignMatchRolesAndTasks(
   if (mode === 'task_rush') {
     for (const uid of playerUids) {
       rolesByUid[uid] = 'housemate';
-      const tasks = pickRandomTasks(5, rng);
+      const tasks = pickRandomFromPool(STANDARD_TASKS, 5, rng);
       tasksByUid[uid] = tasks;
       totalTasksGoal += tasks.length;
     }
     return { rolesByUid, tasksByUid, totalTasksGoal, seekerUid, impostorUids };
+  }
+
+  if (mode === 'golden_medallion') {
+    // Everyone races to find the same shared set of hidden golden medallions!
+    const count = playerUids.length === 1 ? 8 : 6;
+    const sharedMedallions = pickRandomFromPool(MEDALLION_SPOTS, count, rng);
+    for (const uid of playerUids) {
+      rolesByUid[uid] = 'housemate';
+      tasksByUid[uid] = [...sharedMedallions];
+    }
+    return { rolesByUid, tasksByUid, totalTasksGoal: sharedMedallions.length, seekerUid, impostorUids };
+  }
+
+  if (mode === 'kuya_says') {
+    // Race to clear 6 checkpoints while surviving Kuya's Red Light / Green Light!
+    const checkpoints = pickRandomFromPool(STANDARD_TASKS, 6, rng);
+    for (const uid of playerUids) {
+      rolesByUid[uid] = 'housemate';
+      tasksByUid[uid] = [...checkpoints];
+    }
+    return { rolesByUid, tasksByUid, totalTasksGoal: checkpoints.length, seekerUid, impostorUids };
   }
 
   // 'impostor' (Secret Housemate)
@@ -466,11 +710,10 @@ export function assignMatchRolesAndTasks(
     if (i < impostorCount) {
       rolesByUid[uid] = 'impostor';
       impostorUids.push(uid);
-      // Impostors receive fake task list for cover, does not add to crew totalTasksGoal
-      tasksByUid[uid] = pickRandomTasks(4, rng);
+      tasksByUid[uid] = pickRandomFromPool(STANDARD_TASKS, 4, rng);
     } else {
       rolesByUid[uid] = 'housemate';
-      const tasks = pickRandomTasks(4, rng);
+      const tasks = pickRandomFromPool(STANDARD_TASKS, 4, rng);
       tasksByUid[uid] = tasks;
       totalTasksGoal += tasks.length;
     }
@@ -487,7 +730,12 @@ export interface MatchOutcome {
 
 export function evaluateMatchOutcome(
   mode: GameModeId,
-  players: Pick<LobbyPlayerRecord, 'uid' | 'displayName' | 'role' | 'alive' | 'caught'>[],
+  players: Array<
+    Pick<LobbyPlayerRecord, 'uid' | 'displayName' | 'role' | 'alive' | 'caught'> & {
+      assignedTaskIds?: string[];
+      completedTaskIds?: string[];
+    }
+  >,
   totalTasksGoal: number,
   tasksCompletedCount: number,
   remainingMs: number,
@@ -516,6 +764,26 @@ export function evaluateMatchOutcome(
     return { ended: false, winner: '', winnerReason: '' };
   }
 
+  if (mode === 'freeze_tag') {
+    const runners = players.filter((p) => p.role === 'hider');
+    const unfrozen = runners.filter((p) => !p.caught && p.alive);
+    if (runners.length > 0 && unfrozen.length === 0) {
+      return {
+        ended: true,
+        winner: 'seeker',
+        winnerReason: 'Every Runner was frozen simultaneously! The Seeker takes the round!',
+      };
+    }
+    if (remainingMs <= 0) {
+      return {
+        ended: true,
+        winner: 'hiders',
+        winnerReason: `${unfrozen.length} Runner(s) stayed unfrozen until Kuya’s clock hit zero!`,
+      };
+    }
+    return { ended: false, winner: '', winnerReason: '' };
+  }
+
   if (mode === 'task_rush') {
     if (totalTasksGoal > 0 && tasksCompletedCount >= totalTasksGoal) {
       return {
@@ -529,6 +797,78 @@ export function evaluateMatchOutcome(
         ended: true,
         winner: 'kuya',
         winnerReason: `Time expired! Completed ${tasksCompletedCount}/${totalTasksGoal} Weekly Tasks.`,
+      };
+    }
+    return { ended: false, winner: '', winnerReason: '' };
+  }
+
+  if (mode === 'golden_medallion') {
+    const finisher = players.find(
+      (p) =>
+        (p.assignedTaskIds?.length ?? totalTasksGoal) > 0 &&
+        (p.completedTaskIds?.length ?? 0) >= (p.assignedTaskIds?.length ?? totalTasksGoal),
+    );
+    if (finisher) {
+      return {
+        ended: true,
+        winner: finisher.displayName.slice(0, 30),
+        winnerReason: `${finisher.displayName} collected all Golden PBB Medallions first and won Immunity!`,
+      };
+    }
+    if (remainingMs <= 0) {
+      const sorted = [...players].sort(
+        (a, b) => (b.completedTaskIds?.length ?? 0) - (a.completedTaskIds?.length ?? 0),
+      );
+      const leader = sorted[0];
+      const topScore = leader?.completedTaskIds?.length ?? 0;
+      if (leader && topScore > 0) {
+        return {
+          ended: true,
+          winner: leader.displayName.slice(0, 30),
+          winnerReason: `Time’s up! ${leader.displayName} leads with ${topScore} Golden Medallion(s)!`,
+        };
+      }
+      return {
+        ended: true,
+        winner: 'kuya',
+        winnerReason: 'Time expired before any Golden Medallion was claimed!',
+      };
+    }
+    return { ended: false, winner: '', winnerReason: '' };
+  }
+
+  if (mode === 'kuya_says') {
+    const alivePlayers = players.filter((p) => p.alive);
+    const finisher = alivePlayers.find(
+      (p) =>
+        (p.assignedTaskIds?.length ?? totalTasksGoal) > 0 &&
+        (p.completedTaskIds?.length ?? 0) >= (p.assignedTaskIds?.length ?? totalTasksGoal),
+    );
+    if (finisher) {
+      return {
+        ended: true,
+        winner: finisher.displayName.slice(0, 30),
+        winnerReason: `${finisher.displayName} cleared every checkpoint and mastered Kuya Says!`,
+      };
+    }
+    if (players.length > 0 && alivePlayers.length === 0) {
+      return {
+        ended: true,
+        winner: 'kuya',
+        winnerReason: 'All Housemates hit 3 Red-Light strikes — Kuya wins the round!',
+      };
+    }
+    if (remainingMs <= 0) {
+      const sorted = [...alivePlayers].sort(
+        (a, b) => (b.completedTaskIds?.length ?? 0) - (a.completedTaskIds?.length ?? 0),
+      );
+      const leader = sorted[0];
+      return {
+        ended: true,
+        winner: leader ? leader.displayName.slice(0, 30) : 'housemates',
+        winnerReason: leader
+          ? `Time’s up! ${leader.displayName} survived with ${leader.completedTaskIds?.length ?? 0}/${totalTasksGoal} checkpoints!`
+          : 'Housemates survived Kuya Says!',
       };
     }
     return { ended: false, winner: '', winnerReason: '' };

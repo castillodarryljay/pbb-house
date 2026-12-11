@@ -94,13 +94,16 @@ service cloud.firestore {
         && data.code == roomCode
         && isValidId(data.hostUid)
         && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 50
-        && data.mode in ['free_roam', 'hide_and_seek', 'impostor', 'task_rush']
+        && data.mode in [
+          'free_roam', 'hide_and_seek', 'freeze_tag',
+          'impostor', 'task_rush', 'golden_medallion', 'kuya_says'
+        ]
         && data.status in ['waiting', 'countdown', 'playing', 'meeting', 'ended']
         && data.round is int && data.round >= 1 && data.round <= 999
         && data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 12
         && data.phaseEndsAtMs is number && data.phaseEndsAtMs >= 0
         && data.countdownEndsAtMs is number && data.countdownEndsAtMs >= 0
-        && data.winner is string && data.winner.size() <= 32
+        && data.winner is string && data.winner.size() <= 50
         && data.winnerReason is string && data.winnerReason.size() <= 220
         && data.sabotage in ['none', 'lights_out', 'lockdown']
         && data.sabotageEndsAtMs is number && data.sabotageEndsAtMs >= 0
@@ -292,14 +295,18 @@ service cloud.firestore {
           && incoming().uid == existing().uid
           && incoming().updatedAt == request.time
           && (
-            // Player updates own transform, live action pose/jump, chibi, readiness, tasks, violations, or vote
+            // Player updates own transform, live action pose/jump, chibi, readiness, tasks, violations, vote, or Kuya Says strike-out (cannot self-revive)
             (
               playerUid == request.auth.uid
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'displayName', 'photoURL', 'chibiConfig', 'ready',
                 'x', 'y', 'z', 'yaw', 'crouching', 'posture', 'pose', 'jumping', 'sprinting', 'roomId',
-                'violations', 'completedTaskIds', 'voteTargetUid', 'lastKillAtMs', 'updatedAt'
+                'violations', 'alive', 'completedTaskIds', 'voteTargetUid', 'lastKillAtMs', 'updatedAt'
               ])
+              && (
+                !incoming().diff(existing()).affectedKeys().hasAny(['alive'])
+                || incoming().alive == false
+              )
             )
             ||
             // Host assigns roles, tasks, resets round, or resolves eviction votes
@@ -311,7 +318,7 @@ service cloud.firestore {
               ])
             )
             ||
-            // Active Seeker or Impostor inside the same lobby tags or eliminates target housemate
+            // Active Seeker or Impostor inside the same lobby tags, freezes, or eliminates target housemate
             (
               isLobbyMember(roomCode)
               && get(/databases/$(database)/documents/lobbies/$(roomCode)/players/$(request.auth.uid)).data.role in ['seeker', 'impostor']
@@ -319,6 +326,16 @@ service cloud.firestore {
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'alive', 'caught', 'updatedAt'
               ])
+            )
+            ||
+            // Freeze Tag: Free Runner rescues/unfreezes a frozen teammate (can only set caught=false)
+            (
+              isLobbyMember(roomCode)
+              && get(/databases/$(database)/documents/lobbies/$(roomCode)/players/$(request.auth.uid)).data.role == 'hider'
+              && get(/databases/$(database)/documents/lobbies/$(roomCode)/players/$(request.auth.uid)).data.alive == true
+              && get(/databases/$(database)/documents/lobbies/$(roomCode)/players/$(request.auth.uid)).data.caught == false
+              && incoming().diff(existing()).affectedKeys().hasOnly(['caught', 'updatedAt'])
+              && incoming().caught == false
             )
           );
         allow delete: if isVerifiedUser()

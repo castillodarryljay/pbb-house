@@ -71,7 +71,15 @@
         },
         "mode": {
           "type": "string",
-          "enum": ["free_roam", "hide_and_seek", "impostor", "task_rush"]
+          "enum": [
+            "free_roam",
+            "hide_and_seek",
+            "freeze_tag",
+            "impostor",
+            "task_rush",
+            "golden_medallion",
+            "kuya_says"
+          ]
         },
         "status": {
           "type": "string",
@@ -92,7 +100,7 @@
         "winner": {
           "type": "string",
           "minLength": 0,
-          "maxLength": 32
+          "maxLength": 50
         },
         "winnerReason": {
           "type": "string",
