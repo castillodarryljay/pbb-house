@@ -12,10 +12,16 @@ import { HandbookModal } from './components/HandbookModal';
 import { HudOverlay } from './components/HudOverlay';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PauseModal } from './components/PauseModal';
+import { SettingsModal } from './components/SettingsModal';
 import { TitleOverlay } from './components/TitleOverlay';
 import { MatchOutcomeModal, VotingMeetingModal } from './components/VotingMeetingModal';
 import { HouseEngine, type GameActionKind } from './engine/HouseEngine';
 import { loadSavedChibiConfig, saveChibiConfig } from './engine/chibiConfig';
+import {
+  loadSavedUserSettings,
+  saveUserSettings,
+  type UserSettings,
+} from './engine/userSettings';
 import {
   GAME_MODES,
   HOUSE_TASKS,
@@ -217,6 +223,7 @@ export default function App() {
     parseJoinCodeFromUrl(window.location.search) ? 'lobby' : 'none',
   );
   const [systems, setSystems] = useState<HouseSystemsState>(loadSavedHouseSystems);
+  const [userSettings, setUserSettings] = useState<UserSettings>(loadSavedUserSettings);
   const [chibiConfig, setChibiConfig] = useState<ChibiCharacterConfig>(loadSavedChibiConfig);
   const [cameraMode, setCameraMode] = useState<CameraMode>(loadSavedCameraMode);
   const [cctv, setCctv] = useState<CctvUiState>(INITIAL_CCTV);
@@ -751,6 +758,7 @@ export default function App() {
       loadSavedCameraMode(),
     );
     engineRef.current = engine;
+    engine.applyUserSettings(loadSavedUserSettings());
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1' || parseJoinCodeFromUrl(window.location.search)) {
       engine.setViewMode('playing');
@@ -795,6 +803,11 @@ export default function App() {
     engineRef.current?.setChibiConfig(chibiConfig);
     saveChibiConfig(chibiConfig);
   }, [chibiConfig]);
+
+  useEffect(() => {
+    engineRef.current?.applyUserSettings(userSettings);
+    saveUserSettings(userSettings);
+  }, [userSettings]);
 
   const handleChangeCameraMode = useCallback((mode: CameraMode) => {
     setCameraMode(mode);
@@ -872,6 +885,8 @@ export default function App() {
           }
         } else if (e.code === 'KeyM' && !e.repeat) {
           setActivePanel((p) => (p === 'blueprint' ? 'none' : 'blueprint'));
+        } else if (e.code === 'KeyO' && !e.repeat) {
+          setActivePanel((p) => (p === 'settings' ? 'none' : 'settings'));
         }
       }
     };
@@ -885,9 +900,12 @@ export default function App() {
     setActivePanel('none');
   };
 
-  const handleVirtualMove = useCallback((forward: number, right: number) => {
-    engineRef.current?.setVirtualMove(forward, right);
-  }, []);
+  const handleVirtualMove = useCallback(
+    (forward: number, right: number, sprinting = false) => {
+      engineRef.current?.setVirtualMove(forward, right, sprinting);
+    },
+    [],
+  );
 
   const handleJump = useCallback(() => {
     engineRef.current?.triggerJump();
@@ -990,7 +1008,7 @@ export default function App() {
         className="fixed inset-0 w-full h-full"
       />
 
-      <OfflineIndicator />
+      {(viewMode !== 'playing' || activePanel !== 'none') && <OfflineIndicator />}
 
       {viewMode === 'title' && (
         <TitleOverlay
@@ -1010,6 +1028,11 @@ export default function App() {
             setViewMode('playing');
             setActivePanel('character');
           }}
+          onOpenSettings={() => {
+            document.body.dataset.state = 'playing';
+            setViewMode('playing');
+            setActivePanel('settings');
+          }}
           activeLobbyCode={activeLobbyCode}
           userDisplayName={userProfile?.displayName ?? null}
         />
@@ -1020,6 +1043,8 @@ export default function App() {
           <HudOverlay
             telemetry={telemetry}
             systems={systems}
+            settings={userSettings}
+            isOnline={isOnline}
             toastMessage={toastMessage}
             canUseControlRoom={canUseControlRoom}
             isLoggedIn={Boolean(userProfile)}
@@ -1254,12 +1279,30 @@ export default function App() {
         />
       )}
 
+      {viewMode === 'playing' && activePanel === 'settings' && (
+        <SettingsModal
+          settings={userSettings}
+          cameraMode={cameraMode}
+          audioEnabled={systems.ambientAudio}
+          onChangeSettings={setUserSettings}
+          onChangeCameraMode={handleChangeCameraMode}
+          onToggleAudio={(enabled) =>
+            setSystems((prev) => ({ ...prev, ambientAudio: enabled }))
+          }
+          onClose={() => setActivePanel('none')}
+        />
+      )}
+
       {viewMode === 'paused' && (
         <PauseModal
           telemetry={telemetry}
           litCount={litCount}
           totalRooms={ROOMS.length}
           onResume={() => setViewMode('playing')}
+          onOpenSettings={() => {
+            setViewMode('playing');
+            setActivePanel('settings');
+          }}
           onResetPosition={() => {
             engineRef.current?.resetPlayerPosition();
             setViewMode('playing');

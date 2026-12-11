@@ -34,6 +34,7 @@ import {
 import {
   CHIBI_PRESETS,
   DEFAULT_CHIBI_CONFIG,
+  computeBedLyingPlacement,
   computeChaseCameraPosition,
   randomizeChibiConfig,
   sanitizeChibiConfig,
@@ -50,6 +51,12 @@ import {
   tallyEvictionVotes,
 } from './gameModes';
 import { PBB_HANDBOOK_SECTIONS } from './pbbHandbook';
+import {
+  DEFAULT_USER_SETTINGS,
+  computeJoystickVector,
+  getJoystickBaseDiameter,
+  sanitizeUserSettings,
+} from './userSettings';
 
 test('blueprint defines all 16 distinct rooms including Control Room and 14 CCTV cameras', () => {
   assert.equal(ROOMS.length, 16);
@@ -460,7 +467,101 @@ test('Game mode role assignment, outcomes, eviction voting tally, and PBB handbo
   assert.equal(skipMajority.evictedUid, null);
 });
 
+test('all 17 beds place the rigged Chibi flat on top of the mattress with head clear of headboard and feet inside bounds', () => {
+  const spots = buildHouseInteractSpots();
+  const beds = spots.filter((s) => s.kind === 'bed');
+  assert.equal(beds.length, 17);
 
+  for (const height of [1.35, 1.56, 1.75]) {
+    for (const bed of beds) {
+      assert.ok(bed.pose, `${bed.id} must define pose`);
+      const p = computeBedLyingPlacement(
+        {
+          id: bed.id,
+          minX: bed.minX,
+          maxX: bed.maxX,
+          minZ: bed.minZ,
+          maxZ: bed.maxZ,
+          pose: bed.pose,
+        },
+        height,
+      );
 
+      // Rig, head, and feet must all remain strictly inside the bed's horizontal mattress footprint
+      assert.ok(
+        p.rigX >= bed.minX && p.rigX <= bed.maxX && p.rigZ >= bed.minZ && p.rigZ <= bed.maxZ,
+        `${bed.id} rig (${p.rigX.toFixed(2)}, ${p.rigZ.toFixed(2)}) outside bed bounds at h=${height}`,
+      );
+      assert.ok(
+        p.headX >= bed.minX + 0.14 &&
+          p.headX <= bed.maxX - 0.14 &&
+          p.headZ >= bed.minZ + 0.14 &&
+          p.headZ <= bed.maxZ - 0.14,
+        `${bed.id} head (${p.headX.toFixed(2)}, ${p.headZ.toFixed(2)}) too close to headboard/wall at h=${height}`,
+      );
+      assert.ok(
+        p.feetX >= bed.minX + 0.04 &&
+          p.feetX <= bed.maxX - 0.04 &&
+          p.feetZ >= bed.minZ + 0.04 &&
+          p.feetZ <= bed.maxZ - 0.04,
+        `${bed.id} feet (${p.feetX.toFixed(2)}, ${p.feetZ.toFixed(2)}) overhang bed foot at h=${height}`,
+      );
+      assert.ok(p.rigY >= 0.28 && p.rigY <= 0.68, `${bed.id} rigY=${p.rigY} out of mattress range`);
+      assert.ok(p.camEyeY >= 0.72 && p.camEyeY <= 0.96, `${bed.id} camEyeY=${p.camEyeY} out of pillow POV range`);
+    }
+  }
+});
 
+test('UserSettings sanitize bounds and 360-degree analog joystick math handles deadzone, circular clamp, diagonals, and sprint', () => {
+  const sanitized = sanitizeUserSettings({
+    touchControls: 'invalid' as never,
+    joystickSize: 'giant' as never,
+    leftHandedControls: true,
+    lookSensitivity: 9.5,
+    invertLookY: true,
+    fov: 150,
+    masterVolume: -25,
+    showMinimap: false,
+    showReticle: false,
+    graphicsQuality: 'ultra' as never,
+    hudDensity: 'compact',
+  });
 
+  assert.equal(sanitized.touchControls, DEFAULT_USER_SETTINGS.touchControls);
+  assert.equal(sanitized.joystickSize, DEFAULT_USER_SETTINGS.joystickSize);
+  assert.equal(sanitized.leftHandedControls, true);
+  assert.equal(sanitized.lookSensitivity, 2.2);
+  assert.equal(sanitized.invertLookY, true);
+  assert.equal(sanitized.fov, 86);
+  assert.equal(sanitized.masterVolume, 0);
+  assert.equal(sanitized.showMinimap, false);
+  assert.equal(sanitized.showReticle, false);
+  assert.equal(sanitized.graphicsQuality, DEFAULT_USER_SETTINGS.graphicsQuality);
+  assert.equal(sanitized.hudDensity, 'compact');
+
+  // Inside deadzone produces zero movement
+  const dz = computeJoystickVector(3, -2, 48, 0.14);
+  assert.equal(dz.forward, 0);
+  assert.equal(dz.right, 0);
+  assert.equal(dz.sprinting, false);
+  assert.equal(dz.magnitude, 0);
+
+  // Pushing straight up beyond maxRadius clamps to maxRadius and engages outer-rim sprint
+  const upSprint = computeJoystickVector(0, -90, 48, 0.14);
+  assert.ok(upSprint.forward > 0.99);
+  assert.equal(Math.abs(upSprint.right) < 1e-6, true);
+  assert.equal(upSprint.knobY, -48);
+  assert.equal(upSprint.sprinting, true);
+
+  // Gentle diagonal walk stays inside sprint threshold and keeps circular magnitude <= 1
+  const diagWalk = computeJoystickVector(22, -22, 48, 0.14);
+  assert.ok(diagWalk.forward > 0.3 && diagWalk.right > 0.3);
+  assert.ok(Math.hypot(diagWalk.forward, diagWalk.right) <= 1.0);
+  assert.equal(diagWalk.sprinting, false);
+
+  // Responsive joystick diameters shrink cleanly on short landscape phones
+  const desktopMed = getJoystickBaseDiameter('medium', false, false);
+  const shortLandscapeMed = getJoystickBaseDiameter('medium', true, false);
+  assert.ok(shortLandscapeMed < desktopMed, 'Short landscape joystick should scale smaller');
+  assert.ok(getJoystickBaseDiameter('compact', true, false) >= 84);
+});

@@ -66,16 +66,20 @@ export default defineConfig(() => {
             'assets/aistudio/blueprint-ng-new-house-v0-cizw9a0l2x0i1_29834a7f.jpeg',
             'assets/aistudio/Pinoy_Big_Brother_eye__2025_.svg_e8903a32.png',
             'textures/pbb/*.jpg',
+            'models/character/manifest.json',
+            'models/character/*.glb',
+            'models/character/parts/*.glb',
+            'models/character/animations/*.glb',
           ],
           runtimeCaching: [
             {
               urlPattern: ({ url, sameOrigin }) =>
-                sameOrigin && /\.(?:js|css|png|jpg|jpeg|svg|ico|webp|woff2?)$/i.test(url.pathname),
+                sameOrigin && /\.(?:js|css|png|jpg|jpeg|svg|ico|webp|woff2?|glb|json)$/i.test(url.pathname),
               handler: 'CacheFirst',
               options: {
                 cacheName: 'pbb-local-assets-cache',
                 expiration: {
-                  maxEntries: 60,
+                  maxEntries: 100,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, RotateCcw, Home } from 'lucide-react';
+import { Play, RotateCcw, Home, Settings } from 'lucide-react';
 import type { PlayerTelemetry } from '../engine/types';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -8,6 +8,7 @@ interface PauseModalProps {
   litCount: number;
   totalRooms: number;
   onResume: () => void;
+  onOpenSettings: () => void;
   onResetPosition: () => void;
   onReturnTitle: () => void;
 }
@@ -17,6 +18,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   litCount,
   totalRooms,
   onResume,
+  onOpenSettings,
   onResetPosition,
   onReturnTitle,
 }) => {
@@ -39,7 +41,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               PBB House Paused
             </h2>
             <p className="text-xs sm:text-sm text-[#94a3b8] mt-0.5">
-              Resume exploring or return to the Living Area.
+              Resume exploring or adjust your controls and settings.
             </p>
           </div>
         </div>
@@ -69,6 +71,16 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           >
             <Play className="w-4 h-4" />
             <span>Resume Walkthrough</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="pause-settings-btn"
+            onClick={onOpenSettings}
+            className="w-full py-2.5 rounded-md bg-[#162235] hover:bg-[#1f314c] border border-[#38bdf8]/60 text-[#e0f2fe] font-medium text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Settings className="w-4 h-4 text-[#38bdf8]" />
+            <span>Game Settings &amp; Joystick</span>
           </button>
 
           <button

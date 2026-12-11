@@ -53,11 +53,29 @@ export const GameModeHud: React.FC<GameModeHudProps> = ({
   onRestartSoloChallenge,
 }) => {
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [tasksOpen, setTasksOpen] = useState(true);
+  const [isCompactScreen, setIsCompactScreen] = useState(
+    () => window.innerWidth < 860 || window.innerHeight < 520,
+  );
+  const [tasksOpen, setTasksOpen] = useState(
+    () => window.innerWidth >= 860 && window.innerHeight >= 520,
+  );
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 250);
     return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const onResize = () => {
+      const compact = window.innerWidth < 860 || window.innerHeight < 520;
+      setIsCompactScreen(compact);
+    };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+    };
   }, []);
 
   const isMultiActive =
@@ -89,20 +107,21 @@ export const GameModeHud: React.FC<GameModeHudProps> = ({
   const progressPct = totalGoal > 0 ? Math.min(100, Math.round((totalDone / totalGoal) * 100)) : 0;
 
   const isCountdown = isMultiActive && lobby!.status === 'countdown';
-  const sabotageActive = isMultiActive && lobby!.sabotage !== 'none' && lobby!.sabotageEndsAtMs > nowMs;
+  const sabotageActive =
+    isMultiActive && lobby!.sabotage !== 'none' && lobby!.sabotageEndsAtMs > nowMs;
   const isImpostor = Boolean(isMultiActive && localPlayer?.role === 'impostor' && localPlayer.alive);
   const roleLabel = isMultiActive
     ? localPlayer?.role === 'impostor'
-      ? 'SECRET IMPOSTOR'
+      ? 'IMPOSTOR'
       : localPlayer?.role === 'seeker'
         ? 'SEEKER'
         : localPlayer?.role === 'hider'
           ? 'HIDER'
           : 'HOUSEMATE'
-    : 'CHALLENGER';
+    : 'SOLO RUSH';
 
   const roleColor =
-    roleLabel === 'SECRET IMPOSTOR'
+    roleLabel === 'IMPOSTOR'
       ? 'bg-[#45141b] text-[#fca5a5] border-[#ef4444]'
       : roleLabel === 'SEEKER'
         ? 'bg-[#422006] text-[#fde047] border-[#facc15]'
@@ -110,21 +129,25 @@ export const GameModeHud: React.FC<GameModeHudProps> = ({
 
   const assignedTasks = HOUSE_TASKS.filter((t) => assignedIds.includes(t.id));
 
+  // Position Match Strip cleanly below top bar on narrow portrait screens so it never touches minimap/buttons
+  const matchTopOffset =
+    window.innerWidth < 760
+      ? 'max(5.2rem, calc(env(safe-area-inset-top) + 4.8rem))'
+      : 'max(0.55rem, env(safe-area-inset-top))';
+
   return (
     <div className="fixed inset-0 z-20 pointer-events-none select-none">
-      {/* Top-Center Match Status Strip */}
+      {/* Match Status Strip */}
       <div
-        className="absolute left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 pointer-events-auto max-w-[92vw]"
-        style={{
-          top: 'max(0.625rem, env(safe-area-inset-top))',
-        }}
+        className="absolute left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 pointer-events-auto max-w-[min(92vw,420px)]"
+        style={{ top: matchTopOffset }}
       >
-        <div className="px-3 py-1.5 rounded-md bg-[#0c121d]/92 border border-[#334155]/90 flex flex-wrap items-center justify-center gap-2 sm:gap-3 shadow-lg">
+        <div className="px-2.5 py-1 rounded-md bg-[#0c121d] border border-[#334155] flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5 shadow-lg">
           <span className="text-[11px] font-display font-semibold text-[#f8fafc] whitespace-nowrap">
             {meta.name}
           </span>
 
-          <span className={`px-2 py-0.5 rounded border text-[10px] font-mono-tech font-bold ${roleColor}`}>
+          <span className={`px-1.5 py-0.5 rounded border text-[10px] font-mono-tech font-bold ${roleColor}`}>
             {roleLabel}
           </span>
 
@@ -134,14 +157,14 @@ export const GameModeHud: React.FC<GameModeHudProps> = ({
                 isCountdown || remainingMs < 20000 ? 'text-[#facc15]' : 'text-[#38bdf8]'
               }`}
             >
-              <Clock className="w-3.5 h-3.5" />
-              {isCountdown ? `Start in ${Math.ceil(remainingMs / 1000)}s` : formatClock(remainingMs)}
+              <Clock className="w-3 h-3" />
+              {isCountdown ? `${Math.ceil(remainingMs / 1000)}s` : formatClock(remainingMs)}
             </span>
           )}
 
           {totalGoal > 0 && (
             <div className="flex items-center gap-1.5">
-              <div className="w-20 sm:w-24 h-2 rounded-full bg-[#1e293b] overflow-hidden border border-[#334155]">
+              <div className="w-16 sm:w-20 h-2 rounded-full bg-[#1e293b] overflow-hidden border border-[#334155]">
                 <div
                   className="h-full bg-[#22c55e] transition-all duration-300"
                   style={{ width: `${progressPct}%` }}
@@ -154,8 +177,8 @@ export const GameModeHud: React.FC<GameModeHudProps> = ({
           )}
 
           {isMultiActive && localPlayer && (!localPlayer.alive || localPlayer.caught) && (
-            <span className="px-2 py-0.5 rounded bg-[#45141b] border border-[#ef4444] text-[10px] font-mono-tech text-[#fecaca]">
-              {localPlayer.caught ? 'TAGGED' : 'ELIMINATED'}
+            <span className="px-1.5 py-0.5 rounded bg-[#45141b] border border-[#ef4444] text-[10px] font-mono-tech text-[#fecaca]">
+              {localPlayer.caught ? 'TAGGED' : 'OUT'}
             </span>
           )}
 
@@ -172,21 +195,19 @@ export const GameModeHud: React.FC<GameModeHudProps> = ({
           )}
         </div>
 
-        {/* Sabotage Warning Pill */}
         {sabotageActive && (
-          <div className="px-3 py-1 rounded bg-[#7f1d1d]/95 border border-[#ef4444] text-[11px] font-semibold text-[#fee2e2] flex items-center gap-1.5 animate-pulse">
-            <AlertTriangle className="w-3.5 h-3.5 text-[#facc15]" />
-            <span>
+          <div className="px-3 py-1 rounded bg-[#7f1d1d] border border-[#ef4444] text-[11px] font-semibold text-[#fee2e2] flex items-center gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
+            <span className="truncate">
               {lobby!.sabotage === 'lights_out'
-                ? 'LIGHTS OUT SABOTAGE — Take Elevator to 2F Control Room to restore!'
-                : 'HOUSE LOCKDOWN — All doors sealed! Override in 2F Control Room!'}
+                ? 'LIGHTS OUT — Restore in 2F Control Room'
+                : 'HOUSE LOCKDOWN — Override in 2F Control Room'}
             </span>
           </div>
         )}
 
-        {/* Solo Challenge Completion Banner */}
         {soloChallenge?.status === 'ended' && (
-          <div className="p-3 rounded-md bg-[#0f172a]/96 border border-[#facc15] text-center space-y-2 shadow-xl">
+          <div className="p-3 rounded-md bg-[#0f172a] border border-[#facc15] text-center space-y-2 shadow-xl">
             <div className="text-xs font-semibold text-[#f8fafc]">{soloChallenge.outcomeText}</div>
             <div className="flex items-center justify-center gap-2">
               <button
@@ -207,40 +228,41 @@ export const GameModeHud: React.FC<GameModeHudProps> = ({
           </div>
         )}
 
-        {/* Kuya Announcement Line */}
-        {isMultiActive && lobby?.announcement && !sabotageActive && (
-          <div className="hidden sm:block px-3 py-1 rounded bg-[#0c121d]/85 border border-[#1e293b] text-[11px] text-[#cbd5e1] max-w-md truncate">
+        {isMultiActive && lobby?.announcement && !sabotageActive && !isCompactScreen && (
+          <div className="px-3 py-1 rounded bg-[#0c121d] border border-[#1e293b] text-[11px] text-[#cbd5e1] max-w-md truncate">
             <span className="text-[#facc15] font-mono-tech mr-1.5">KUYA:</span>
             {lobby.announcement}
           </div>
         )}
       </div>
 
-      {/* Right-Side Compact Task List + Impostor Controls */}
+      {/* Right-Side Collapsible Task List + Impostor Controls (Positioned clear of top-right & bottom actions) */}
       {(assignedTasks.length > 0 || isImpostor) && (
         <div
-          className="absolute flex flex-col items-end gap-2 pointer-events-auto max-w-[230px]"
+          className="absolute flex flex-col items-end gap-1.5 pointer-events-auto max-w-[210px]"
           style={{
-            top: 'max(4.25rem, calc(env(safe-area-inset-top) + 3.4rem))',
-            right: 'max(0.625rem, env(safe-area-inset-right))',
+            top: isCompactScreen
+              ? 'max(3.6rem, calc(env(safe-area-inset-top) + 3.1rem))'
+              : 'max(4.1rem, calc(env(safe-area-inset-top) + 3.4rem))',
+            right: 'max(0.5rem, env(safe-area-inset-right))',
           }}
         >
           {assignedTasks.length > 0 && (
-            <div className="w-full rounded-md bg-[#0c121d]/90 border border-[#334155]/90 overflow-hidden shadow-lg">
+            <div className="w-full rounded-md bg-[#0c121d] border border-[#334155] overflow-hidden shadow-lg">
               <button
                 type="button"
                 onClick={() => setTasksOpen((v) => !v)}
-                className="w-full px-3 py-1.5 bg-[#111a2b] border-b border-[#1f2b3d] flex items-center justify-between text-[11px] font-mono-tech text-[#facc15] cursor-pointer"
+                className="w-full px-2.5 py-1.5 bg-[#111a2b] border-b border-[#1f2b3d] flex items-center justify-between gap-2 text-[11px] font-mono-tech text-[#facc15] cursor-pointer whitespace-nowrap"
               >
                 <span className="flex items-center gap-1">
-                  <Sparkles className="w-3 h-3" /> Weekly Tasks
+                  <Sparkles className="w-3 h-3" /> Tasks
                 </span>
                 <span>
                   {completedIds.length}/{assignedTasks.length}
                 </span>
               </button>
               {tasksOpen && (
-                <div className="p-2 space-y-1.5 max-h-44 overflow-y-auto house-scroll">
+                <div className="p-2 space-y-1.5 max-h-36 overflow-y-auto house-scroll">
                   {assignedTasks.map((t) => {
                     const done = completedIds.includes(t.id);
                     return (
@@ -257,7 +279,9 @@ export const GameModeHud: React.FC<GameModeHudProps> = ({
                         )}
                         <div className="min-w-0">
                           <div className="truncate font-medium">{t.title}</div>
-                          <div className="text-[10px] text-[#94a3b8] font-mono-tech">{t.roomName}</div>
+                          <div className="text-[10px] text-[#94a3b8] font-mono-tech truncate">
+                            {t.roomName}
+                          </div>
                         </div>
                       </div>
                     );
@@ -268,16 +292,16 @@ export const GameModeHud: React.FC<GameModeHudProps> = ({
           )}
 
           {isImpostor && lobby?.status === 'playing' && (
-            <div className="w-full rounded-md bg-[#1f0e13]/94 border border-[#ef4444]/70 p-2 space-y-1.5 shadow-lg">
+            <div className="w-full rounded-md bg-[#1f0e13] border border-[#ef4444] p-2 space-y-1.5 shadow-lg">
               <div className="text-[10px] font-mono-tech uppercase text-[#fca5a5] flex items-center gap-1">
-                <ShieldAlert className="w-3 h-3" /> Impostor Sabotage
+                <ShieldAlert className="w-3 h-3" /> Sabotage
               </div>
               <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   disabled={sabotageActive}
                   onClick={() => onTriggerSabotage('lights_out')}
-                  className="px-2 py-1.5 rounded bg-[#45141b] hover:bg-[#691c27] disabled:opacity-45 border border-[#ef4444]/60 text-[11px] font-semibold text-[#fee2e2] flex items-center justify-center gap-1 cursor-pointer"
+                  className="px-2 py-1.5 rounded bg-[#45141b] hover:bg-[#691c27] disabled:opacity-45 border border-[#ef4444] text-[11px] font-semibold text-[#fee2e2] flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <Flame className="w-3 h-3 text-[#facc15]" />
                   <span>Lights</span>
@@ -286,10 +310,10 @@ export const GameModeHud: React.FC<GameModeHudProps> = ({
                   type="button"
                   disabled={sabotageActive}
                   onClick={() => onTriggerSabotage('lockdown')}
-                  className="px-2 py-1.5 rounded bg-[#45141b] hover:bg-[#691c27] disabled:opacity-45 border border-[#ef4444]/60 text-[11px] font-semibold text-[#fee2e2] flex items-center justify-center gap-1 cursor-pointer"
+                  className="px-2 py-1.5 rounded bg-[#45141b] hover:bg-[#691c27] disabled:opacity-45 border border-[#ef4444] text-[11px] font-semibold text-[#fee2e2] flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <Lock className="w-3 h-3 text-[#fca5a5]" />
-                  <span>Lockdown</span>
+                  <span>Lock</span>
                 </button>
               </div>
             </div>

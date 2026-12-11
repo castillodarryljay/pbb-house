@@ -153,7 +153,8 @@ export type ActivePanel =
   | 'elevator'
   | 'character'
   | 'lobby'
-  | 'handbook';
+  | 'handbook'
+  | 'settings';
 export type CameraMode = 'first_person' | 'third_person';
 
 export type ChibiHairStyle =
@@ -180,6 +181,7 @@ export type ChibiOutfitStyle =
 export type ChibiHatStyle =
   | 'none'
   | 'cap'
+  | 'straw_hat'
   | 'cat_ears'
   | 'bunny_ears'
   | 'beanie'

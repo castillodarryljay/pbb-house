@@ -183,43 +183,64 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
     }
   };
 
+  const [isSideBySide, setIsSideBySide] = useState(
+    () => window.innerWidth >= 768 || (window.innerWidth > window.innerHeight && window.innerWidth >= 560),
+  );
+
+  React.useEffect(() => {
+    const sync = () => {
+      setIsSideBySide(
+        window.innerWidth >= 768 ||
+          (window.innerWidth > window.innerHeight && window.innerWidth >= 560),
+      );
+    };
+    window.addEventListener('resize', sync);
+    window.addEventListener('orientationchange', sync);
+    return () => {
+      window.removeEventListener('resize', sync);
+      window.removeEventListener('orientationchange', sync);
+    };
+  }, []);
+
   const tabs: Array<{ id: StudioTab; label: string; icon: React.ReactNode }> = [
-    { id: 'presets', label: 'Presets', icon: <Sparkles className="w-3.5 h-3.5" /> },
-    { id: 'face', label: 'Face', icon: <Smile className="w-3.5 h-3.5" /> },
-    { id: 'outfit', label: 'Outfit', icon: <Shirt className="w-3.5 h-3.5" /> },
-    { id: 'extras', label: 'Extras', icon: <UserRound className="w-3.5 h-3.5" /> },
-    { id: 'body', label: 'Body', icon: <Sliders className="w-3.5 h-3.5" /> },
+    { id: 'presets', label: 'Presets', icon: <Sparkles className="w-3.5 h-3.5 shrink-0" /> },
+    { id: 'face', label: 'Face', icon: <Smile className="w-3.5 h-3.5 shrink-0" /> },
+    { id: 'outfit', label: 'Outfit', icon: <Shirt className="w-3.5 h-3.5 shrink-0" /> },
+    { id: 'extras', label: 'Extras', icon: <UserRound className="w-3.5 h-3.5 shrink-0" /> },
+    { id: 'body', label: 'Body', icon: <Sliders className="w-3.5 h-3.5 shrink-0" /> },
   ];
 
   return (
     <div
       data-testid="character-studio-modal"
-      className="fixed inset-0 z-30 flex flex-col md:flex-row pointer-events-none select-none"
+      className={`fixed inset-0 z-30 flex pointer-events-none select-none ${
+        isSideBySide ? 'flex-row' : 'flex-col'
+      }`}
     >
-      {/* Interactive 360° Live 3D Chibi Preview Area (Unobstructed Viewport) */}
+      {/* Interactive 360° Live 3D Chibi Preview Area (Structured Flex — Never Overlaps) */}
       <div
         data-testid="character-preview-stage"
         onPointerDown={handleStagePointerDown}
         onPointerMove={handleStagePointerMove}
         onPointerUp={handleStagePointerUp}
         onPointerCancel={handleStagePointerUp}
-        className="flex-1 relative pointer-events-auto cursor-grab active:cursor-grabbing touch-none min-h-[38dvh]"
+        className="flex-1 min-h-0 min-w-0 flex flex-col justify-between pointer-events-auto cursor-grab active:cursor-grabbing touch-none"
+        style={{
+          paddingTop: 'max(0.625rem, env(safe-area-inset-top))',
+          paddingBottom: '0.625rem',
+          paddingLeft: 'max(0.625rem, env(safe-area-inset-left))',
+          paddingRight: '0.625rem',
+        }}
       >
-        {/* Top-left Character Identity & True-to-Size Scale Bar */}
-        <div
-          className="absolute flex items-center gap-2"
-          style={{
-            top: 'max(0.75rem, env(safe-area-inset-top))',
-            left: 'max(0.75rem, env(safe-area-inset-left))',
-          }}
-        >
-          <div className="px-3 py-2 rounded-md bg-[#0c121d]/92 border border-[#334155]">
-            <div className="text-[10px] font-mono-tech uppercase tracking-wider text-[#38bdf8]">
+        {/* Top Row: Character Identity & Reset Angle */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="px-2.5 py-1.5 rounded-md bg-[#0c121d] border border-[#334155] min-w-0 max-w-[72%]">
+            <div className="text-[10px] font-mono-tech uppercase tracking-wider text-[#38bdf8] truncate">
               Live 3D Chibi · True-to-Size
             </div>
-            <div className="text-sm sm:text-base font-display font-semibold text-white leading-tight">
+            <div className="text-xs sm:text-sm font-display font-semibold text-white leading-tight truncate">
               {config.name || 'Housemate'}{' '}
-              <span className="text-xs font-mono-tech text-[#facc15] font-normal ml-1">
+              <span className="text-[11px] font-mono-tech text-[#facc15] font-normal ml-1">
                 {config.heightMeters.toFixed(2)}m ({formatHeightImperial(config.heightMeters)})
               </span>
             </div>
@@ -229,47 +250,40 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
             type="button"
             onClick={onResetPreviewAngle}
             title="Reset 360° preview angle"
-            className="px-2.5 py-2 rounded-md bg-[#0c121d]/90 border border-[#334155] text-xs text-[#cbd5e1] hover:text-white hover:border-[#38bdf8] flex items-center gap-1.5 cursor-pointer"
+            className="px-2.5 py-2 rounded-md bg-[#0c121d] border border-[#334155] text-xs text-[#cbd5e1] hover:text-white hover:border-[#38bdf8] flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">Center</span>
           </button>
         </div>
 
-        {/* Bottom-left Quick Actions: Drag Hint + Instant POV/Chase Cam Switch + Randomize */}
-        <div
-          className="absolute flex flex-wrap items-center gap-2"
-          style={{
-            bottom: '0.75rem',
-            left: 'max(0.75rem, env(safe-area-inset-left))',
-            right: '0.75rem',
-          }}
-        >
-          <div className="inline-flex rounded-md bg-[#0c121d]/94 border border-[#334155] p-0.5">
+        {/* Bottom Row: POV/Chase Cam Switch + Randomize */}
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <div className="inline-flex flex-row flex-nowrap items-center rounded-md bg-[#0c121d] border border-[#334155] p-0.5 shrink-0">
             <button
               type="button"
               data-testid="studio-cam-chase"
               onClick={() => onChangeCameraMode('third_person')}
-              className={`px-2.5 py-1.5 rounded text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors ${
+              className={`px-2 py-1.5 rounded text-xs font-medium flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
                 cameraMode === 'third_person'
                   ? 'bg-[#0ea5e9] text-[#08101c] font-semibold'
                   : 'text-[#cbd5e1] hover:text-white'
               }`}
             >
-              <Camera className="w-3.5 h-3.5" />
-              <span>Chase Cam</span>
+              <Camera className="w-3.5 h-3.5 shrink-0" />
+              <span>Chase</span>
             </button>
             <button
               type="button"
               data-testid="studio-cam-pov"
               onClick={() => onChangeCameraMode('first_person')}
-              className={`px-2.5 py-1.5 rounded text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors ${
+              className={`px-2 py-1.5 rounded text-xs font-medium flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
                 cameraMode === 'first_person'
                   ? 'bg-[#0ea5e9] text-[#08101c] font-semibold'
                   : 'text-[#cbd5e1] hover:text-white'
               }`}
             >
-              <Eye className="w-3.5 h-3.5" />
+              <Eye className="w-3.5 h-3.5 shrink-0" />
               <span>POV</span>
             </button>
           </div>
@@ -278,32 +292,33 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
             type="button"
             data-testid="studio-randomize-btn"
             onClick={() => onChange(randomizeChibiConfig(config.name))}
-            className="px-3 py-1.5 rounded-md bg-[#0c121d]/94 border border-[#334155] hover:border-[#facc15] text-xs font-medium text-[#f8fafc] flex items-center gap-1.5 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-md bg-[#0c121d] border border-[#334155] hover:border-[#facc15] text-xs font-medium text-[#f8fafc] flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0"
           >
-            <Shuffle className="w-3.5 h-3.5 text-[#facc15]" />
+            <Shuffle className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
             <span>Randomize</span>
           </button>
 
-          <span className="hidden sm:inline text-[11px] font-mono-tech text-[#e2e8f0]/90 bg-[#0c121d]/80 px-2.5 py-1.5 rounded border border-[#334155]/70">
+          <span className="hidden lg:inline text-[11px] font-mono-tech text-[#e2e8f0] bg-[#0c121d] px-2.5 py-1.5 rounded border border-[#334155]">
             Drag to spin 360°
           </span>
         </div>
       </div>
 
-      {/* Docked Customizer Studio Panel (Right on Desktop/Tablet, Bottom Sheet on Mobile) */}
-      <aside className="w-full md:w-[390px] lg:w-[420px] h-[54dvh] md:h-full bg-[#0b111c]/96 border-t md:border-t-0 md:border-l border-[#334155] flex flex-col pointer-events-auto shadow-2xl">
+      {/* Docked Customizer Studio Panel (Side Drawer on Landscape/Desktop, Solid Bottom Sheet on Portrait) */}
+      <aside
+        className={`bg-[#0b111c] border-[#334155] flex flex-col pointer-events-auto shadow-2xl shrink-0 ${
+          isSideBySide
+            ? 'w-[315px] sm:w-[350px] lg:w-[410px] h-full border-l'
+            : 'w-full h-[50vh] border-t'
+        }`}
+      >
         {/* Panel Header */}
-        <div
-          className="px-4 py-3 border-b border-[#1e293b] flex items-center justify-between shrink-0"
-          style={{
-            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
-          }}
-        >
-          <div>
-            <h2 className="font-display font-bold text-base text-white leading-tight">
+        <div className="px-3.5 py-2.5 border-b border-[#1e293b] bg-[#0b111c] flex items-center justify-between gap-2 shrink-0">
+          <div className="min-w-0">
+            <h2 className="font-display font-bold text-sm sm:text-base text-white leading-tight truncate">
               Chibi Character Studio
             </h2>
-            <p className="text-[11px] text-[#94a3b8]">
+            <p className="text-[11px] text-[#94a3b8] truncate">
               Customize hair, face, outfits, extras &amp; camera
             </p>
           </div>
@@ -311,7 +326,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
             type="button"
             data-testid="studio-close-btn"
             onClick={onClose}
-            className="px-3 py-1.5 rounded-md bg-[#f8fafc] hover:bg-[#38bdf8] text-[#08101c] font-display font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+            className="px-3 py-1.5 rounded-md bg-[#f8fafc] hover:bg-[#38bdf8] text-[#08101c] font-display font-semibold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
             <span>Done</span>
             <X className="w-3.5 h-3.5" />
@@ -319,7 +334,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
         </div>
 
         {/* 5 Clean Category Tabs */}
-        <div className="grid grid-cols-5 gap-1 p-2 border-b border-[#1e293b] bg-[#0e1624] shrink-0">
+        <div className="flex flex-row items-stretch gap-1 p-2 border-b border-[#1e293b] bg-[#0e1624] shrink-0">
           {tabs.map((t) => {
             const active = tab === t.id;
             return (
@@ -328,14 +343,14 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
                 type="button"
                 data-testid={`studio-tab-${t.id}`}
                 onClick={() => setTab(t.id)}
-                className={`py-2 px-1 rounded-md text-[11px] font-medium flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
+                className={`flex-1 min-w-0 py-2 px-1 rounded-md text-[11px] font-medium flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#17304d] text-[#38bdf8] border border-[#38bdf8]/70'
+                    ? 'bg-[#17304d] text-[#38bdf8] border border-[#38bdf8]'
                     : 'text-[#94a3b8] hover:text-white border border-transparent hover:bg-[#152033]'
                 }`}
               >
                 {t.icon}
-                <span>{t.label}</span>
+                <span className="truncate">{t.label}</span>
               </button>
             );
           })}

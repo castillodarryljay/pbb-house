@@ -465,3 +465,134 @@ export function computeChaseCameraPosition(
     distance: finalDist,
   };
 }
+
+/**
+ * Unscaled standing height (meters) of the open-source `Body.glb` rigged Chibi.
+ * Scaling by `heightMeters / CHIBI_MODEL_BASE_HEIGHT` keeps the Chibi true to
+ * the user's chosen real-world stature (`1.35m..1.75m`).
+ */
+export const CHIBI_MODEL_BASE_HEIGHT = 2.32;
+
+export interface BedSpotBounds {
+  id: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  pose: {
+    x: number;
+    eyeY: number;
+    z: number;
+    yaw: number;
+    pitch?: number;
+  };
+}
+
+export interface BedLyingPlacement {
+  rigX: number;
+  rigY: number;
+  rigZ: number;
+  camX: number;
+  camEyeY: number;
+  camZ: number;
+  pivotX: number;
+  pivotY: number;
+  pivotZ: number;
+  headX: number;
+  headZ: number;
+  feetX: number;
+  feetZ: number;
+}
+
+/**
+ * Pure placement solver for lying cleanly atop any PBB House bed or sun lounger.
+ * Accounts for `Lie_Idle` rig orientation (head extends along local -Z, feet along +Z)
+ * so the character's head rests squarely on the pillow with zero headboard/wall clipping
+ * and feet stay comfortably inside the foot of the mattress.
+ */
+export function computeBedLyingPlacement(
+  spot: BedSpotBounds,
+  heightMeters: number,
+): BedLyingPlacement {
+  const s = heightMeters / CHIBI_MODEL_BASE_HEIGHT;
+  const isLounger = spot.id.includes('lounger');
+
+  // Camera forward unit vector along the bed (pillow -> foot direction)
+  const footDirX = -Math.sin(spot.pose.yaw);
+  const footDirZ = -Math.cos(spot.pose.yaw);
+
+  const cx = (spot.minX + spot.maxX) * 0.5;
+  const cz = (spot.minZ + spot.maxZ) * 0.5;
+  const halfLenX = (spot.maxX - spot.minX) * 0.5;
+  const halfLenZ = (spot.maxZ - spot.minZ) * 0.5;
+  const bedHalfLength = Math.abs(footDirX) * halfLenX + Math.abs(footDirZ) * halfLenZ;
+
+  // Distance from headboard outer edge to the center of the pillow
+  const pillowRestOffset = isLounger ? 0.44 : 0.48;
+  const headboardDistFromCenter = bedHalfLength - pillowRestOffset;
+
+  const pillowX = cx - footDirX * headboardDistFromCenter;
+  const pillowZ = cz - footDirZ * headboardDistFromCenter;
+
+  // In Lie_Idle, head bone sits ~0.78*s along -Z from hips, feet extend ~1.10*s along +Z
+  const headOffset = 0.76 * s;
+  const footExtent = 1.08 * s;
+
+  // Place hips so head rests directly on the pillow, clamped inside the mattress length
+  let rigX = pillowX + footDirX * headOffset;
+  let rigZ = pillowZ + footDirZ * headOffset;
+
+  // Keep feet safely inside the foot edge (0.12m margin) while preserving head clearance
+  const footMargin = 0.1;
+  const maxRigAlongBed = bedHalfLength - footMargin - footExtent;
+  const rigAlongBed = (rigX - cx) * footDirX + (rigZ - cz) * footDirZ;
+  if (rigAlongBed > maxRigAlongBed) {
+    const pull = rigAlongBed - maxRigAlongBed;
+    rigX -= footDirX * pull;
+    rigZ -= footDirZ * pull;
+  }
+
+  // Mattress top is 0.574m (runner) / 0.54m (duvet); lounger pad top is 0.425m.
+  // In Lie_Idle, hips sit at ~0.327*s above rig origin and back skin sits at ~0.13*s above origin.
+  const rigY = isLounger ? 0.30 : 0.42;
+
+  const headX = rigX - footDirX * headOffset;
+  const headZ = rigZ - footDirZ * headOffset;
+  const feetX = rigX + footDirX * footExtent;
+  const feetZ = rigZ + footDirZ * footExtent;
+
+  return {
+    rigX,
+    rigY,
+    rigZ,
+    camX: headX + footDirX * 0.08,
+    camEyeY: isLounger ? 0.78 : 0.86,
+    camZ: headZ + footDirZ * 0.08,
+    pivotX: cx + footDirX * 0.06,
+    pivotY: isLounger ? 0.72 : 0.88,
+    pivotZ: cz + footDirZ * 0.06,
+    headX,
+    headZ,
+    feetX,
+    feetZ,
+  };
+}
+
+/**
+ * Pure placement solver for sitting cleanly on any PBB House chair, sofa, stool, or bench.
+ */
+export function computeSeatPlacement(
+  pose: { x: number; eyeY: number; z: number; yaw: number },
+  heightMeters: number,
+): { rigX: number; rigY: number; rigZ: number } {
+  const s = heightMeters / CHIBI_MODEL_BASE_HEIGHT;
+  const fwdX = -Math.sin(pose.yaw);
+  const fwdZ = -Math.cos(pose.yaw);
+  const forwardShift = 0.2 * s;
+  return {
+    rigX: pose.x + fwdX * forwardShift,
+    rigY: 0.2,
+    rigZ: pose.z + fwdZ * forwardShift,
+  };
+}
+

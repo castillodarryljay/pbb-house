@@ -30,7 +30,13 @@ import {
   type ProceduralTextureBank,
 } from './textures';
 import { ChibiCharacterRig } from './chibiCharacter';
-import { DEFAULT_CHIBI_CONFIG, computeChaseCameraPosition } from './chibiConfig';
+import {
+  DEFAULT_CHIBI_CONFIG,
+  computeBedLyingPlacement,
+  computeChaseCameraPosition,
+  computeSeatPlacement,
+} from './chibiConfig';
+import { preloadCharacterEssentials } from './characterAssetLibrary';
 import {
   canAccessControlRoomPanels,
   type GameModeId,
@@ -39,6 +45,7 @@ import {
   type SabotageKind,
 } from './gameModes';
 import { RemotePlayersManager } from './remotePlayers';
+import type { GraphicsQuality, UserSettings } from './userSettings';
 import type {
   ActivePanel,
   AppViewMode,
@@ -173,7 +180,18 @@ export class HouseEngine {
   private posture: PlayerPosture = 'standing';
   private postureLabel: string | null = null;
   private activeSeatSpotId: string | null = null;
-  private seatPose: { x: number; eyeY: number; z: number } | null = null;
+  private seatPose: {
+    camX: number;
+    eyeY: number;
+    camZ: number;
+    rigX: number;
+    rigY: number;
+    rigZ: number;
+    pivotX: number;
+    pivotY: number;
+    pivotZ: number;
+  } | null = null;
+  private seatFacingYaw = 0;
   private savedStandPos: { x: number; z: number } | null = null;
   private washerOn = false;
   private cooktopOn = false;
@@ -186,7 +204,12 @@ export class HouseEngine {
   private keysHeld = new Set<string>();
   private virtualForward = 0;
   private virtualRight = 0;
+  private virtualSprint = false;
   private jumpQueued = false;
+  private lookSensitivity = 1.0;
+  private invertLookY = false;
+  private baseFov = 68;
+  private graphicsQuality: GraphicsQuality = 'auto';
   private pointerLocked = false;
   private dragLooking = false;
   private lastPointerX = 0;
@@ -342,14 +365,21 @@ export class HouseEngine {
     }
 
     // Spawn player in Living Area with wide unobstructed vista + customizable 3D Chibi
+    void preloadCharacterEssentials();
     const spawn = ROOM_MAP.living.spawnPoint;
     this.player = createPlayerBody(spawn.x, spawn.z);
     this.yaw = spawn.yaw;
-    this.chibi = new ChibiCharacterRig(initialChibiConfig);
+    this.chibi = new ChibiCharacterRig(initialChibiConfig, () => {
+      this.shadowDirty = true;
+      if (this.activePanel === 'character' && !this.disposed) {
+        this.renderActiveView();
+      }
+    });
     this.player.eyeHeight = this.chibi.getEyeHeightMeters();
     this.chibiFacingYaw = spawn.yaw + Math.PI;
     this.chibi.root.position.set(spawn.x, 0, spawn.z);
     this.chibi.root.rotation.y = this.chibiFacingYaw;
+    this.chibi.setVisible(initialCameraMode === 'third_person');
     this.scene.add(this.chibi.root);
     this.scene.add(this.remotePlayers.root);
 
@@ -393,11 +423,59 @@ export class HouseEngine {
 
   public setChibiConfig(config: ChibiCharacterConfig) {
     this.chibi.rebuild(config);
-    if (this.posture === 'standing' && !this.player.crouching) {
+    if (this.posture !== 'standing' && this.activeSeatSpotId) {
+      const activeSpot = this.built.interactSpots.find((s) => s.id === this.activeSeatSpotId);
+      if (activeSpot?.pose) {
+        if (activeSpot.kind === 'bed') {
+          const bed = computeBedLyingPlacement(
+            {
+              id: activeSpot.id,
+              minX: activeSpot.minX,
+              maxX: activeSpot.maxX,
+              minZ: activeSpot.minZ,
+              maxZ: activeSpot.maxZ,
+              pose: activeSpot.pose,
+            },
+            config.heightMeters,
+          );
+          this.seatPose = {
+            camX: bed.camX,
+            eyeY: bed.camEyeY,
+            camZ: bed.camZ,
+            rigX: bed.rigX,
+            rigY: bed.rigY,
+            rigZ: bed.rigZ,
+            pivotX: bed.pivotX,
+            pivotY: bed.pivotY,
+            pivotZ: bed.pivotZ,
+          };
+          this.player.x = bed.rigX;
+          this.player.z = bed.rigZ;
+        } else {
+          const seat = computeSeatPlacement(activeSpot.pose, config.heightMeters);
+          this.seatPose = {
+            camX: activeSpot.pose.x,
+            eyeY: activeSpot.pose.eyeY,
+            camZ: activeSpot.pose.z,
+            rigX: seat.rigX,
+            rigY: seat.rigY,
+            rigZ: seat.rigZ,
+            pivotX: seat.rigX,
+            pivotY: activeSpot.pose.eyeY + 0.16,
+            pivotZ: seat.rigZ,
+          };
+          this.player.x = seat.rigX;
+          this.player.z = seat.rigZ;
+        }
+      }
+    } else if (this.posture === 'standing' && !this.player.crouching) {
       this.player.eyeHeight = this.chibi.getEyeHeightMeters();
     }
     this.shadowDirty = true;
     this.syncPlayerCamera(0.016);
+    if (this.activePanel === 'character') {
+      this.renderActiveView();
+    }
   }
 
   public setCameraMode(mode: CameraMode, silent = false) {
@@ -405,8 +483,24 @@ export class HouseEngine {
     this.cameraMode = mode;
     this.currentChaseDist = this.chibi.getConfig().chaseDistance;
     if (mode === 'third_person') {
+      if (this.posture !== 'standing' && this.seatPose) {
+        const spot = this.activeSeatSpotId
+          ? this.built.interactSpots.find((s) => s.id === this.activeSeatSpotId)
+          : undefined;
+        if (spot?.pose) {
+          this.pickPostureChaseView(
+            spot.kind === 'bed' ? 'bed' : 'seat',
+            spot.pose.yaw,
+            spot.pose.pitch,
+          );
+        }
+      }
       this.pitch = THREE.MathUtils.clamp(this.pitch, -0.78, 0.58);
+    } else if (this.posture !== 'standing') {
+      this.yaw = this.seatFacingYaw - Math.PI;
+      this.pitch = this.posture === 'lying' ? 0.14 : -0.02;
     }
+    this.chibi.setVisible(mode === 'third_person');
     this.syncPlayerCamera(0.016);
     this.updateRaycastPrompt(true);
     this.emitTelemetry(true);
@@ -450,6 +544,7 @@ export class HouseEngine {
       this.keysHeld.clear();
       this.virtualForward = 0;
       this.virtualRight = 0;
+      this.virtualSprint = false;
       this.syncPlayerCamera();
     }
   }
@@ -461,6 +556,7 @@ export class HouseEngine {
       this.keysHeld.clear();
       this.virtualForward = 0;
       this.virtualRight = 0;
+      this.virtualSprint = false;
       this.dragLooking = false;
       this.touchLookId = null;
       if (document.pointerLockElement === this.renderer.domElement) {
@@ -472,9 +568,56 @@ export class HouseEngine {
     }
   }
 
-  public setVirtualMove(forward: number, right: number) {
+  public setVirtualMove(forward: number, right: number, sprinting = false) {
     this.virtualForward = THREE.MathUtils.clamp(forward, -1, 1);
     this.virtualRight = THREE.MathUtils.clamp(right, -1, 1);
+    this.virtualSprint = Boolean(sprinting);
+  }
+
+  public applyUserSettings(settings: UserSettings) {
+    this.lookSensitivity = THREE.MathUtils.clamp(settings.lookSensitivity, 0.4, 2.2);
+    this.invertLookY = Boolean(settings.invertLookY);
+    this.audio.setVolume(settings.masterVolume);
+
+    const nextFov = THREE.MathUtils.clamp(Math.round(settings.fov), 55, 92);
+    if (nextFov !== this.baseFov) {
+      this.baseFov = nextFov;
+      const w = Math.max(this.container.clientWidth, 1);
+      const h = Math.max(this.container.clientHeight, 1);
+      this.updateCameraProjection(w, h);
+    }
+
+    if (this.graphicsQuality !== settings.graphicsQuality) {
+      this.graphicsQuality = settings.graphicsQuality;
+      const isCoarsePointer =
+        typeof window !== 'undefined' &&
+        (window.matchMedia?.('(pointer: coarse)')?.matches || navigator.maxTouchPoints > 0);
+      const nativeDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+
+      if (this.isSoftwareGl) {
+        this.maxTargetDpr = 1;
+        this.currentDpr = 1;
+      } else if (settings.graphicsQuality === 'performance') {
+        this.maxTargetDpr = Math.min(nativeDpr, 1.0);
+        this.currentDpr = this.maxTargetDpr;
+        this.renderer.shadowMap.enabled = false;
+      } else if (settings.graphicsQuality === 'high') {
+        this.maxTargetDpr = Math.min(nativeDpr, 2.0);
+        this.currentDpr = this.maxTargetDpr;
+        this.renderer.shadowMap.enabled = true;
+        this.shadowDirty = true;
+      } else {
+        this.maxTargetDpr = Math.min(nativeDpr, isCoarsePointer ? 1.35 : 1.5);
+        this.currentDpr = Math.min(this.currentDpr, this.maxTargetDpr);
+        this.renderer.shadowMap.enabled = true;
+        this.shadowDirty = true;
+      }
+      this.renderer.setPixelRatio(this.currentDpr);
+    }
+
+    if (!this.disposed) {
+      this.renderActiveView();
+    }
   }
 
   public triggerJump() {
@@ -520,9 +663,15 @@ export class HouseEngine {
     if (!silent) {
       this.audio.playSeatTransition(false);
     }
+    this.chibi.root.position.set(this.player.x, 0, this.player.z);
+    this.chibi.root.rotation.y = this.chibiFacingYaw;
+    this.chibi.updateAnimation(0.05, 0, true, false, 'standing', false, this.pitch, this.elapsed);
     this.syncPlayerCamera();
     this.updateRaycastPrompt(true);
     this.emitTelemetry(true);
+    if (!this.disposed) {
+      this.renderActiveView();
+    }
   }
 
   private enterPosture(spot: InteractSpot) {
@@ -533,9 +682,64 @@ export class HouseEngine {
     this.posture = spot.kind === 'bed' ? 'lying' : 'sitting';
     this.postureLabel = spot.label;
     this.activeSeatSpotId = spot.id;
-    this.seatPose = { x: spot.pose.x, eyeY: spot.pose.eyeY, z: spot.pose.z };
-    this.yaw = spot.pose.yaw;
-    this.pitch = spot.pose.pitch ?? -0.02;
+    const chH = this.chibi.getConfig().heightMeters;
+
+    if (spot.kind === 'bed') {
+      const bed = computeBedLyingPlacement(
+        {
+          id: spot.id,
+          minX: spot.minX,
+          maxX: spot.maxX,
+          minZ: spot.minZ,
+          maxZ: spot.maxZ,
+          pose: spot.pose,
+        },
+        chH,
+      );
+      this.seatPose = {
+        camX: bed.camX,
+        eyeY: bed.camEyeY,
+        camZ: bed.camZ,
+        rigX: bed.rigX,
+        rigY: bed.rigY,
+        rigZ: bed.rigZ,
+        pivotX: bed.pivotX,
+        pivotY: bed.pivotY,
+        pivotZ: bed.pivotZ,
+      };
+      this.player.x = bed.rigX;
+      this.player.z = bed.rigZ;
+      this.player.eyeHeight = bed.camEyeY;
+    } else {
+      const seat = computeSeatPlacement(spot.pose, chH);
+      this.seatPose = {
+        camX: spot.pose.x,
+        eyeY: spot.pose.eyeY,
+        camZ: spot.pose.z,
+        rigX: seat.rigX,
+        rigY: seat.rigY,
+        rigZ: seat.rigZ,
+        pivotX: seat.rigX,
+        pivotY: spot.pose.eyeY + 0.16,
+        pivotZ: seat.rigZ,
+      };
+      this.player.x = seat.rigX;
+      this.player.z = seat.rigZ;
+      this.player.eyeHeight = spot.pose.eyeY;
+    }
+
+    this.seatFacingYaw = spot.pose.yaw + Math.PI;
+    this.chibiFacingYaw = this.seatFacingYaw;
+    if (this.cameraMode === 'third_person') {
+      this.pickPostureChaseView(
+        spot.kind === 'bed' ? 'bed' : 'seat',
+        spot.pose.yaw,
+        spot.pose.pitch,
+      );
+    } else {
+      this.yaw = spot.pose.yaw;
+      this.pitch = spot.pose.pitch ?? -0.02;
+    }
     this.player.vx = 0;
     this.player.vy = 0;
     this.player.vz = 0;
@@ -547,9 +751,97 @@ export class HouseEngine {
         ? `Lying on ${spot.label} — press Space or move to get up`
         : `Seated on ${spot.label} — press Space or move to stand up`,
     );
-    this.syncPlayerCamera();
+    this.chibi.root.position.set(this.player.x, this.seatPose.rigY, this.player.z);
+    this.chibi.root.rotation.y = this.chibiFacingYaw;
+    this.chibi.updateAnimation(0.05, 0, true, false, this.posture, false, this.pitch, this.elapsed);
+    this.syncPlayerCamera(0.016);
     this.updateRaycastPrompt(true);
     this.emitTelemetry(true);
+    if (!this.disposed) {
+      this.renderActiveView();
+    }
+  }
+
+  private pickPostureChaseView(kind: 'bed' | 'seat', poseYaw: number, defaultPitch = -0.02) {
+    if (!this.seatPose) return;
+    const colliders = this.getCachedActiveColliders();
+    const room = getRoomAtPosition(this.seatPose.pivotX, this.seatPose.pivotZ);
+    const ceilY = room.ceilingHeight ?? 3.4;
+    const probeDist =
+      kind === 'bed'
+        ? Math.min(2.15, this.chibi.getConfig().chaseDistance)
+        : this.chibi.getConfig().chaseDistance;
+
+    const testView = (testYaw: number, testPitch: number): number => {
+      const clampedP = THREE.MathUtils.clamp(testPitch, -0.78, 0.58);
+      const cosP = Math.cos(clampedP);
+      let bx = Math.sin(testYaw) * cosP;
+      let by = -Math.sin(clampedP) + 0.1;
+      let bz = Math.cos(testYaw) * cosP;
+      const len = Math.hypot(bx, by, bz) || 1;
+      bx /= len;
+      by /= len;
+      bz /= len;
+      return computeChaseCameraPosition(
+        this.seatPose!.pivotX,
+        this.seatPose!.pivotY,
+        this.seatPose!.pivotZ,
+        bx,
+        by,
+        bz,
+        probeDist,
+        colliders,
+        ceilY,
+        0.24,
+      ).distance;
+    };
+
+    if (kind === 'bed') {
+      const bedPitch = -0.3;
+      const candidates = [
+        poseYaw + 2.1,
+        poseYaw - 2.1,
+        poseYaw + 1.55,
+        poseYaw - 1.55,
+        poseYaw + 2.55,
+        poseYaw - 2.55,
+      ];
+      let bestYaw = candidates[0];
+      let bestDist = -1;
+      for (const cyaw of candidates) {
+        const d = testView(cyaw, bedPitch);
+        if (d > bestDist + 0.05) {
+          bestDist = d;
+          bestYaw = cyaw;
+        }
+      }
+      this.yaw = bestYaw;
+      this.pitch = bedPitch;
+      this.currentChaseDist = Math.max(0.95, bestDist);
+      return;
+    }
+
+    const straightDist = testView(poseYaw, defaultPitch);
+    if (straightDist >= 1.35) {
+      this.yaw = poseYaw;
+      this.pitch = THREE.MathUtils.clamp(defaultPitch, -0.78, 0.58);
+      this.currentChaseDist = straightDist;
+      return;
+    }
+
+    const seatPitch = -0.14;
+    let bestYaw = poseYaw + 0.9;
+    let bestDist = -1;
+    for (const cyaw of [poseYaw + 0.9, poseYaw - 0.9, poseYaw + 1.85, poseYaw - 1.85]) {
+      const d = testView(cyaw, seatPitch);
+      if (d > bestDist + 0.05) {
+        bestDist = d;
+        bestYaw = cyaw;
+      }
+    }
+    this.yaw = bestYaw;
+    this.pitch = seatPitch;
+    this.currentChaseDist = Math.max(0.85, bestDist);
   }
 
   private handleApplianceAction(spot: InteractSpot) {
@@ -771,6 +1063,8 @@ export class HouseEngine {
     this.yaw = room.spawnPoint.yaw;
     this.chibiFacingYaw = room.spawnPoint.yaw + Math.PI;
     this.pitch = -0.05;
+    this.chibi.root.position.set(this.player.x, 0, this.player.z);
+    this.chibi.root.rotation.y = this.chibiFacingYaw;
     this.syncPlayerCamera(0.016);
     this.lightsDirty = true;
     this.updateRaycastPrompt(true);
@@ -1031,11 +1325,15 @@ export class HouseEngine {
         : 0;
 
     if (this.cameraMode === 'first_person') {
-      this.playerCamera.position.set(
-        this.player.x,
-        this.player.y + this.player.eyeHeight + bobY + elevVibY,
-        this.player.z,
-      );
+      const camAnchorX =
+        this.posture !== 'standing' && this.seatPose ? this.seatPose.camX : this.player.x;
+      const camAnchorY =
+        this.posture !== 'standing' && this.seatPose
+          ? this.seatPose.eyeY
+          : this.player.y + this.player.eyeHeight + bobY + elevVibY;
+      const camAnchorZ =
+        this.posture !== 'standing' && this.seatPose ? this.seatPose.camZ : this.player.z;
+      this.playerCamera.position.set(camAnchorX, camAnchorY, camAnchorZ);
       this.playerCamera.rotation.y = this.yaw;
       this.playerCamera.rotation.x = this.pitch;
       this.playerCamera.rotation.z = 0;
@@ -1059,18 +1357,25 @@ export class HouseEngine {
     bz /= bLen;
 
     const chibiHeight = this.chibi.getConfig().heightMeters;
+    const pivotX =
+      this.posture !== 'standing' && this.seatPose ? this.seatPose.pivotX : this.player.x;
     const pivotY =
-      this.posture !== 'standing'
-        ? (this.seatPose?.eyeY ?? 1.1) + 0.18
+      this.posture !== 'standing' && this.seatPose
+        ? this.seatPose.pivotY
         : this.player.y + (this.player.crouching ? chibiHeight * 0.64 : chibiHeight * 0.78) + 0.08;
+    const pivotZ =
+      this.posture !== 'standing' && this.seatPose ? this.seatPose.pivotZ : this.player.z;
 
-    const room = getRoomAtPosition(this.player.x, this.player.z);
+    const room = getRoomAtPosition(pivotX, pivotZ);
     const ceilY = room.ceilingHeight ?? 3.4;
-    const desiredDist = this.chibi.getConfig().chaseDistance;
+    const desiredDist =
+      this.posture === 'lying'
+        ? Math.min(2.2, this.chibi.getConfig().chaseDistance)
+        : this.chibi.getConfig().chaseDistance;
     const hit = computeChaseCameraPosition(
-      this.player.x,
+      pivotX,
       pivotY,
-      this.player.z,
+      pivotZ,
       bx,
       by,
       bz,
@@ -1084,9 +1389,9 @@ export class HouseEngine {
     const dampLambda = hit.distance < this.currentChaseDist ? 28 : 9;
     this.currentChaseDist = THREE.MathUtils.damp(this.currentChaseDist, hit.distance, dampLambda, dt);
 
-    const camX = this.player.x + bx * this.currentChaseDist;
+    const camX = pivotX + bx * this.currentChaseDist;
     const camY = Math.max(0.3, Math.min(ceilY - 0.18, pivotY + by * this.currentChaseDist)) + elevVibY;
-    const camZ = this.player.z + bz * this.currentChaseDist;
+    const camZ = pivotZ + bz * this.currentChaseDist;
 
     this.playerCamera.position.set(camX, camY, camZ);
     this.playerCamera.rotation.y = this.yaw;
@@ -1314,7 +1619,9 @@ export class HouseEngine {
       this.chibi.updateAnimation(dt, 0, true, false, 'standing', false, 0, this.elapsed);
     } else {
       let targetFacing = this.chibiFacingYaw;
-      if (this.posture !== 'standing' || this.cameraMode === 'first_person' || this.heldPropId) {
+      if (this.posture !== 'standing') {
+        targetFacing = this.seatFacingYaw;
+      } else if (this.cameraMode === 'first_person' || this.heldPropId) {
         targetFacing = this.yaw + Math.PI;
       } else if (speed > 0.25) {
         targetFacing = Math.atan2(this.player.vx, this.player.vz);
@@ -1322,11 +1629,13 @@ export class HouseEngine {
       this.chibiFacingYaw = dampAngle(this.chibiFacingYaw, targetFacing, 12, dt);
 
       const chibiY =
-        this.posture === 'lying'
-          ? 0.44
-          : this.posture === 'sitting'
-            ? 0.24
-            : this.player.y;
+        this.posture !== 'standing' && this.seatPose
+          ? this.seatPose.rigY
+          : this.posture === 'lying'
+            ? 0.50
+            : this.posture === 'sitting'
+              ? 0.20
+              : this.player.y;
       this.chibi.root.position.set(this.player.x, chibiY, this.player.z);
       this.chibi.root.rotation.y = this.chibiFacingYaw;
       this.chibi.updateAnimation(
@@ -1495,7 +1804,8 @@ export class HouseEngine {
       const dirZ = Math.cos(orbitAng);
       const room = getRoomAtPosition(this.player.x, this.player.z);
       const ceilY = room.ceilingHeight ?? 3.4;
-      const desiredDist = w < 768 ? 2.95 : 2.15;
+      const isSideBySide = w >= 768 || (w > h && w >= 560);
+      const desiredDist = isSideBySide ? 2.15 : 2.95;
       const hit = computeChaseCameraPosition(
         this.player.x,
         focusY + 0.16,
@@ -1513,8 +1823,8 @@ export class HouseEngine {
       // Frame the Chibi cleanly in the open viewport area beside/above the Customizer Drawer
       const rightX = Math.cos(orbitAng);
       const rightZ = -Math.sin(orbitAng);
-      if (w >= 768) {
-        // Desktop/tablet landscape: drawer docks on the right, so frame Chibi cleanly in the left half
+      if (isSideBySide) {
+        // Desktop/tablet/phone landscape: drawer docks on the right, so frame Chibi cleanly in the left half
         _scratchVec.set(
           this.player.x + rightX * 0.44,
           focusY - 0.04,
@@ -1631,14 +1941,23 @@ export class HouseEngine {
 
     if (this.viewMode === 'playing' && this.activePanel === 'none') {
       // Keyboard look turn (ArrowLeft / ArrowRight / ArrowUp / ArrowDown) for smooth play without pointer lock
-      const turnSpeed = 1.9;
+      const turnSpeed = 1.9 * this.lookSensitivity;
+      const pitchDir = this.invertLookY ? -1 : 1;
       if (this.keysHeld.has('ArrowLeft')) this.yaw += turnSpeed * dt;
       if (this.keysHeld.has('ArrowRight')) this.yaw -= turnSpeed * dt;
       if (this.keysHeld.has('ArrowUp')) {
-        this.pitch = THREE.MathUtils.clamp(this.pitch + 1.15 * dt, -1.25, 1.25);
+        this.pitch = THREE.MathUtils.clamp(
+          this.pitch + 1.15 * this.lookSensitivity * pitchDir * dt,
+          -1.25,
+          1.25,
+        );
       }
       if (this.keysHeld.has('ArrowDown')) {
-        this.pitch = THREE.MathUtils.clamp(this.pitch - 1.15 * dt, -1.25, 1.25);
+        this.pitch = THREE.MathUtils.clamp(
+          this.pitch - 1.15 * this.lookSensitivity * pitchDir * dt,
+          -1.25,
+          1.25,
+        );
       }
 
       const kbForward =
@@ -1655,7 +1974,10 @@ export class HouseEngine {
       const right = seekerFrozenInCountdown
         ? 0
         : THREE.MathUtils.clamp(kbRight + this.virtualRight, -1, 1);
-      const sprint = this.keysHeld.has('ShiftLeft') || this.keysHeld.has('ShiftRight');
+      const sprint =
+        this.keysHeld.has('ShiftLeft') ||
+        this.keysHeld.has('ShiftRight') ||
+        this.virtualSprint;
       const crouch = this.keysHeld.has('ControlLeft') || this.keysHeld.has('KeyV');
 
       const activeColliders = this.getCachedActiveColliders();
@@ -1665,12 +1987,12 @@ export class HouseEngine {
           this.jumpQueued = false;
           this.standUp();
         } else {
-          this.player.x = THREE.MathUtils.damp(this.player.x, this.seatPose.x, 11, dt);
-          this.player.z = THREE.MathUtils.damp(this.player.z, this.seatPose.z, 11, dt);
+          this.player.x = THREE.MathUtils.damp(this.player.x, this.seatPose.rigX, 14, dt);
+          this.player.z = THREE.MathUtils.damp(this.player.z, this.seatPose.rigZ, 14, dt);
           this.player.eyeHeight = THREE.MathUtils.damp(
             this.player.eyeHeight,
             this.seatPose.eyeY,
-            11,
+            14,
             dt,
           );
         }
@@ -1778,22 +2100,33 @@ export class HouseEngine {
     this.keysHeld.clear();
     this.virtualForward = 0;
     this.virtualRight = 0;
+    this.virtualSprint = false;
     this.dragLooking = false;
     this.touchLookId = null;
   };
 
   private handleMouseMove = (e: MouseEvent) => {
     if (this.viewMode !== 'playing' || this.activePanel !== 'none') return;
+    const sens = this.lookSensitivity;
+    const ySign = this.invertLookY ? -1 : 1;
     if (this.pointerLocked) {
-      this.yaw -= e.movementX * 0.0022;
-      this.pitch = THREE.MathUtils.clamp(this.pitch - e.movementY * 0.0022, -1.32, 1.32);
+      this.yaw -= e.movementX * 0.0022 * sens;
+      this.pitch = THREE.MathUtils.clamp(
+        this.pitch - e.movementY * 0.0022 * sens * ySign,
+        -1.32,
+        1.32,
+      );
     } else if (this.dragLooking) {
       const dx = e.clientX - this.lastPointerX;
       const dy = e.clientY - this.lastPointerY;
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
-      this.yaw -= dx * 0.0042;
-      this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0042, -1.32, 1.32);
+      this.yaw -= dx * 0.0042 * sens;
+      this.pitch = THREE.MathUtils.clamp(
+        this.pitch - dy * 0.0042 * sens * ySign,
+        -1.32,
+        1.32,
+      );
     }
   };
 
@@ -1832,7 +2165,7 @@ export class HouseEngine {
     this.playerCamera.aspect = aspect;
     // Smoothly widen vertical FOV on portrait phones/tablets so interior rooms never feel cramped
     this.playerCamera.fov =
-      aspect < 1 ? Math.min(88, 68 / Math.pow(aspect, 0.34)) : 68;
+      aspect < 1 ? Math.min(96, this.baseFov / Math.pow(aspect, 0.34)) : this.baseFov;
     this.playerCamera.updateProjectionMatrix();
   }
 
@@ -1864,6 +2197,8 @@ export class HouseEngine {
   private handleTouchMove = (e: TouchEvent) => {
     if (this.viewMode !== 'playing' || this.activePanel !== 'none') return;
     if (this.touchLookId === null) return;
+    const sens = this.lookSensitivity;
+    const ySign = this.invertLookY ? -1 : 1;
     for (let i = 0; i < e.changedTouches.length; i++) {
       const touch = e.changedTouches[i];
       if (touch.identifier === this.touchLookId) {
@@ -1872,8 +2207,12 @@ export class HouseEngine {
         const dy = touch.clientY - this.lastTouchY;
         this.lastTouchX = touch.clientX;
         this.lastTouchY = touch.clientY;
-        this.yaw -= dx * 0.0052;
-        this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0046, -1.32, 1.32);
+        this.yaw -= dx * 0.0052 * sens;
+        this.pitch = THREE.MathUtils.clamp(
+          this.pitch - dy * 0.0046 * sens * ySign,
+          -1.32,
+          1.32,
+        );
         break;
       }
     }

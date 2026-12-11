@@ -332,11 +332,15 @@ export class RemotePlayersManager {
       const moveDist = Math.hypot(entry.currentX - prevX, entry.currentZ - prevZ);
       const speed = dt > 0.001 ? moveDist / dt : 0;
 
+      const isLounger =
+        entry.currentX < -9.5 && entry.currentZ > 8.5 && entry.currentZ < 13.0;
       const postureY =
         entry.data.posture === 'lying'
-          ? 0.44
+          ? isLounger
+            ? 0.425
+            : 0.54
           : entry.data.posture === 'sitting'
-            ? 0.24
+            ? 0.22
             : entry.currentY;
 
       entry.rig.root.position.set(entry.currentX, postureY, entry.currentZ);

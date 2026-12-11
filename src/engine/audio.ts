@@ -6,18 +6,39 @@ import type { FloorMaterialType } from './types';
  */
 export class HouseAudioEngine {
   private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
   private muted = false;
+  private volume = 0.8;
 
   public setMuted(muted: boolean) {
     this.muted = muted;
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(muted ? 0 : this.volume, this.ctx.currentTime, 0.02);
+    }
   }
 
   public isMuted(): boolean {
     return this.muted;
   }
 
+  public setVolume(percent: number) {
+    this.volume = Math.max(0, Math.min(1, percent / 100));
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.02);
+    }
+  }
+
+  private getOutput(ctx: AudioContext): AudioNode {
+    if (!this.masterGain) {
+      this.masterGain = ctx.createGain();
+      this.masterGain.gain.setValueAtTime(this.muted ? 0 : this.volume, ctx.currentTime);
+      this.masterGain.connect(ctx.destination);
+    }
+    return this.masterGain;
+  }
+
   private ensureContext(): AudioContext | null {
-    if (this.muted) return null;
+    if (this.muted || this.volume <= 0.001) return null;
     if (typeof window === 'undefined') return null;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -65,7 +86,7 @@ export class HouseAudioEngine {
 
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.getOutput(ctx));
     osc.start(now);
     osc.stop(now + 0.085);
   }
@@ -84,7 +105,7 @@ export class HouseAudioEngine {
     gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.04);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.getOutput(ctx));
     osc.start(now);
     osc.stop(now + 0.045);
   }
@@ -103,7 +124,7 @@ export class HouseAudioEngine {
       gain.gain.setValueAtTime(0.07, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.getOutput(ctx));
       osc.start(now);
       osc.stop(now + 0.15);
       return;
@@ -115,7 +136,7 @@ export class HouseAudioEngine {
     gain.gain.setValueAtTime(0.06, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.getOutput(ctx));
     osc.start(now);
     osc.stop(now + 0.19);
   }
@@ -135,7 +156,7 @@ export class HouseAudioEngine {
       gain.gain.linearRampToValueAtTime(0.09, start + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0008, start + 0.45);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.getOutput(ctx));
       osc.start(start);
       osc.stop(start + 0.48);
     });
@@ -172,7 +193,7 @@ export class HouseAudioEngine {
     osc.connect(filter);
     oscSub.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.getOutput(ctx));
     osc.start(now);
     oscSub.start(now);
     osc.stop(now + durationSec + 0.05);
@@ -191,7 +212,7 @@ export class HouseAudioEngine {
     gain.gain.setValueAtTime(0.045, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.getOutput(ctx));
     osc.start(now);
     osc.stop(now + 0.06);
   }
@@ -209,7 +230,7 @@ export class HouseAudioEngine {
     gain.gain.setValueAtTime(0.11 * clamped, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.getOutput(ctx));
     osc.start(now);
     osc.stop(now + 0.15);
   }
@@ -227,7 +248,7 @@ export class HouseAudioEngine {
     gain.gain.linearRampToValueAtTime(0.055, now + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.16);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.getOutput(ctx));
     osc.start(now);
     osc.stop(now + 0.17);
   }
@@ -259,7 +280,7 @@ export class HouseAudioEngine {
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.getOutput(ctx));
     noise.start(now);
     noise.stop(now + duration + 0.02);
   }
@@ -290,7 +311,7 @@ export class HouseAudioEngine {
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.getOutput(ctx));
     noise.start(now);
     noise.stop(now + duration + 0.02);
   }
@@ -310,7 +331,7 @@ export class HouseAudioEngine {
       gain.gain.linearRampToValueAtTime(0.055, start + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0008, start + 0.2);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.getOutput(ctx));
       osc.start(start);
       osc.stop(start + 0.22);
     });
