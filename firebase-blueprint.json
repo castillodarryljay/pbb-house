@@ -1,0 +1,332 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Google-authenticated PBB House player profile with saved 3D Chibi customization and career stats.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "chibiConfig": {
+          "type": "object",
+          "description": "Serialized ChibiCharacterConfig customization map."
+        },
+        "stats": {
+          "type": "object",
+          "description": "Lifetime housemate career statistics (gamesPlayed, wins, tasksCompleted, violations)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "chibiConfig", "stats", "createdAt", "updatedAt"]
+    },
+    "MultiplayerLobby": {
+      "title": "MultiplayerLobby",
+      "description": "Real-time PBB House multiplayer room identified by a 6-character Pairing Code and QR invite.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "hostUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["free_roam", "hide_and_seek", "impostor", "task_rush"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "countdown", "playing", "meeting", "ended"]
+        },
+        "round": {
+          "type": "integer"
+        },
+        "maxPlayers": {
+          "type": "integer"
+        },
+        "phaseEndsAtMs": {
+          "type": "number"
+        },
+        "countdownEndsAtMs": {
+          "type": "number"
+        },
+        "winner": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "winnerReason": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 220
+        },
+        "sabotage": {
+          "type": "string",
+          "enum": ["none", "lights_out", "lockdown"]
+        },
+        "sabotageEndsAtMs": {
+          "type": "number"
+        },
+        "meetingCallerUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "meetingCallerName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 50
+        },
+        "meetingReason": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "totalTasksGoal": {
+          "type": "integer"
+        },
+        "tasksCompletedCount": {
+          "type": "integer"
+        },
+        "announcement": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "code",
+        "hostUid",
+        "hostName",
+        "mode",
+        "status",
+        "round",
+        "maxPlayers",
+        "phaseEndsAtMs",
+        "countdownEndsAtMs",
+        "winner",
+        "winnerReason",
+        "sabotage",
+        "sabotageEndsAtMs",
+        "meetingCallerUid",
+        "meetingCallerName",
+        "meetingReason",
+        "totalTasksGoal",
+        "tasksCompletedCount",
+        "announcement",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LobbyPlayer": {
+      "title": "LobbyPlayer",
+      "description": "Synchronized 3D housemate state inside a multiplayer lobby.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "photoURL": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "chibiConfig": {
+          "type": "object"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["housemate", "seeker", "hider", "impostor", "kuya"]
+        },
+        "alive": {
+          "type": "boolean"
+        },
+        "caught": {
+          "type": "boolean"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "z": {
+          "type": "number"
+        },
+        "yaw": {
+          "type": "number"
+        },
+        "crouching": {
+          "type": "boolean"
+        },
+        "posture": {
+          "type": "string",
+          "enum": ["standing", "sitting", "lying"]
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "violations": {
+          "type": "integer"
+        },
+        "assignedTaskIds": {
+          "type": "array"
+        },
+        "completedTaskIds": {
+          "type": "array"
+        },
+        "voteTargetUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "lastKillAtMs": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "photoURL",
+        "chibiConfig",
+        "role",
+        "alive",
+        "caught",
+        "ready",
+        "x",
+        "y",
+        "z",
+        "yaw",
+        "crouching",
+        "posture",
+        "roomId",
+        "violations",
+        "assignedTaskIds",
+        "completedTaskIds",
+        "voteTargetUid",
+        "lastKillAtMs",
+        "updatedAt"
+      ]
+    },
+    "LobbyEvent": {
+      "title": "LobbyEvent",
+      "description": "Live Kuya broadcast, quick chat, task, violation, tag, or eviction notice inside a lobby.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "type": {
+          "type": "string",
+          "enum": ["kuya", "chat", "task", "eliminate", "tag", "meeting", "violation"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 220
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "senderUid", "senderName", "type", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile storing Google identity, saved 3D Chibi config, and career stats."
+    },
+    "/lobbies/{roomCode}": {
+      "schema": { "$ref": "#/entities/MultiplayerLobby" },
+      "description": "Multiplayer game lobby keyed by 6-character Pairing Code."
+    },
+    "/lobbies/{roomCode}/players/{playerUid}": {
+      "schema": { "$ref": "#/entities/LobbyPlayer" },
+      "description": "Live housemate transform, role, tasks, violations, and vote state."
+    },
+    "/lobbies/{roomCode}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/LobbyEvent" },
+      "description": "Lobby chat and Kuya gameplay event feed."
+    }
+  }
+}

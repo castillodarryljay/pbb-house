@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  AlertTriangle,
   Cctv,
   DoorClosed,
   DoorOpen,
@@ -8,11 +9,13 @@ import {
   Lock,
   Navigation,
   Power,
+  ShieldCheck,
   Tv,
   Unlock,
   X,
 } from 'lucide-react';
 import { ROOMS } from '../engine/houseLayout';
+import type { SabotageKind } from '../engine/gameModes';
 import type {
   DoorLockGroup,
   HouseSystemsState,
@@ -23,6 +26,8 @@ import type {
 interface ControlRoomModalProps {
   systems: HouseSystemsState;
   currentRoomId: RoomId;
+  activeSabotage?: SabotageKind;
+  onFixSabotage?: () => void;
   onClose: () => void;
   onApplyPreset: (preset: LightingPresetId) => void;
   onToggleMasterPower: () => void;
@@ -62,6 +67,8 @@ const LIGHT_SWATCHES = ['#fff5e4', '#eef6ff', '#ffcf96', '#ff6347', '#38bdf8'];
 export const ControlRoomModal: React.FC<ControlRoomModalProps> = ({
   systems,
   currentRoomId,
+  activeSabotage = 'none',
+  onFixSabotage,
   onClose,
   onApplyPreset,
   onToggleMasterPower,
@@ -209,6 +216,32 @@ export const ControlRoomModal: React.FC<ControlRoomModalProps> = ({
 
         {/* Main Scrollable Content */}
         <div className="flex-1 overflow-y-auto house-scroll p-6 space-y-6">
+          {activeSabotage !== 'none' && onFixSabotage && (
+            <div className="p-4 rounded-md bg-[#45141b] border border-[#ef4444] flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle className="w-5 h-5 text-[#facc15] shrink-0" />
+                <div>
+                  <div className="text-sm font-semibold text-[#fee2e2]">
+                    {activeSabotage === 'lights_out'
+                      ? 'SABOTAGE ALERT: House Power Cut'
+                      : 'SABOTAGE ALERT: Emergency Door Lockdown'}
+                  </div>
+                  <div className="text-xs text-[#fca5a5]">
+                    Only the 2F Control Room master override can restore full house systems immediately.
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onFixSabotage}
+                className="px-4 py-2 rounded-md bg-[#22c55e] hover:bg-[#4ade80] text-[#05140b] font-semibold text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span>Restore All Systems</span>
+              </button>
+            </div>
+          )}
+
           {tab === 'lights' && (
             <>
               {/* Scene Presets */}

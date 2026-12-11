@@ -145,7 +145,15 @@ export interface HouseSystemsState {
 }
 
 export type AppViewMode = 'title' | 'playing' | 'paused';
-export type ActivePanel = 'none' | 'control_room' | 'cctv' | 'blueprint' | 'elevator' | 'character';
+export type ActivePanel =
+  | 'none'
+  | 'control_room'
+  | 'cctv'
+  | 'blueprint'
+  | 'elevator'
+  | 'character'
+  | 'lobby'
+  | 'handbook';
 export type CameraMode = 'first_person' | 'third_person';
 
 export type ChibiHairStyle =
@@ -281,7 +289,13 @@ export interface InteractPrompt {
     | 'system'
     | 'seat'
     | 'bed'
-    | 'appliance';
+    | 'appliance'
+    | 'task_station'
+    | 'tag_player'
+    | 'eliminate_player'
+    | 'report_body'
+    | 'meeting_bell'
+    | 'sabotage_fix';
   targetId: string;
 }
 

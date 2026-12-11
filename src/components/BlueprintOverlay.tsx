@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { ArrowUpDown, Cctv, Lightbulb, Navigation, X } from 'lucide-react';
+import { ArrowUpDown, Cctv, Lightbulb, Lock, Navigation, X } from 'lucide-react';
 import { CCTV_CAMERAS, ROOMS, worldToBlueprintUv } from '../engine/houseLayout';
 import type { HouseSystemsState, PlayerTelemetry, RoomId } from '../engine/types';
 
 interface BlueprintOverlayProps {
   telemetry: PlayerTelemetry;
   systems: HouseSystemsState;
+  canUseControlRoom: boolean;
   onClose: () => void;
   onTeleportToRoom: (roomId: RoomId) => void;
   onRideToControlRoom: () => void;
@@ -16,6 +17,7 @@ interface BlueprintOverlayProps {
 export const BlueprintOverlay: React.FC<BlueprintOverlayProps> = ({
   telemetry,
   systems,
+  canUseControlRoom,
   onClose,
   onTeleportToRoom,
   onRideToControlRoom,
@@ -160,10 +162,22 @@ export const BlueprintOverlay: React.FC<BlueprintOverlayProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenCctvCamera(matchingCam.id)}
-                  className="w-full px-4 py-2.5 rounded-md bg-[#16273d] hover:bg-[#1e3756] border border-[#2d4868] text-[#f8fafc] font-medium text-sm flex items-center justify-center gap-2 cursor-pointer"
+                  className={`w-full px-4 py-2.5 rounded-md border font-medium text-sm flex items-center justify-center gap-2 cursor-pointer ${
+                    canUseControlRoom
+                      ? 'bg-[#16273d] hover:bg-[#1e3756] border-[#2d4868] text-[#f8fafc]'
+                      : 'bg-[#101724] border-[#1f2937] text-[#94a3b8]'
+                  }`}
                 >
-                  <Cctv className="w-4 h-4 text-[#22c55e]" />
-                  <span>View Live CCTV ({matchingCam.code})</span>
+                  {canUseControlRoom ? (
+                    <Cctv className="w-4 h-4 text-[#22c55e]" />
+                  ) : (
+                    <Lock className="w-4 h-4 text-[#64748b]" />
+                  )}
+                  <span>
+                    {canUseControlRoom
+                      ? `View Live CCTV (${matchingCam.code})`
+                      : `CCTV (${matchingCam.code}) · 2F Control Room Only`}
+                  </span>
                 </button>
 
                 <button
@@ -196,9 +210,14 @@ export const BlueprintOverlay: React.FC<BlueprintOverlayProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenCctvCamera('cam_control_room')}
-                    className="px-3 py-2 rounded bg-[#16273d] hover:bg-[#1e3756] border border-[#2d4868] text-[#e2e8f0] text-xs font-mono-tech cursor-pointer"
+                    className={`px-3 py-2 rounded border text-xs font-mono-tech cursor-pointer flex items-center gap-1 ${
+                      canUseControlRoom
+                        ? 'bg-[#16273d] hover:bg-[#1e3756] border-[#2d4868] text-[#e2e8f0]'
+                        : 'bg-[#101724] border-[#1f2937] text-[#64748b]'
+                    }`}
                   >
-                    CAM-14
+                    {!canUseControlRoom && <Lock className="w-3 h-3" />}
+                    <span>CAM-14</span>
                   </button>
                 </div>
               </div>

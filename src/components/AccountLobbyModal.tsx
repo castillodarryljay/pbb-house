@@ -1,0 +1,755 @@
+import React, { useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
+import {
+  Camera,
+  Check,
+  Copy,
+  Crown,
+  LogIn,
+  LogOut,
+  Play,
+  QrCode,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  GAME_MODES,
+  normalizePairingCode,
+  type GameModeId,
+  type LobbyEventRecord,
+  type LobbyPlayerRecord,
+  type LobbyRecord,
+  type UserProfileRecord,
+} from '../engine/gameModes';
+
+interface AccountLobbyModalProps {
+  authReady: boolean;
+  isOnline: boolean;
+  profile: UserProfileRecord | null;
+  authBusy: boolean;
+  authError: string | null;
+  lobby: LobbyRecord | null;
+  players: LobbyPlayerRecord[];
+  events: LobbyEventRecord[];
+  initialJoinCode: string | null;
+  soloModeActive: GameModeId | null;
+  onSignInGoogle: () => void;
+  onSignOut: () => void;
+  onSyncProfileChibi: () => void;
+  onCreateLobby: (mode: GameModeId) => Promise<void>;
+  onJoinLobby: (code: string) => Promise<void>;
+  onLeaveLobby: () => Promise<void>;
+  onToggleReady: () => Promise<void>;
+  onChangeMode: (mode: GameModeId) => Promise<void>;
+  onStartMatch: () => Promise<void>;
+  onSendChat: (text: string) => Promise<void>;
+  onStartSoloChallenge: (mode: GameModeId) => void;
+  onClose: () => void;
+}
+
+export const AccountLobbyModal: React.FC<AccountLobbyModalProps> = ({
+  authReady,
+  isOnline,
+  profile,
+  authBusy,
+  authError,
+  lobby,
+  players,
+  events,
+  initialJoinCode,
+  soloModeActive,
+  onSignInGoogle,
+  onSignOut,
+  onSyncProfileChibi,
+  onCreateLobby,
+  onJoinLobby,
+  onLeaveLobby,
+  onToggleReady,
+  onChangeMode,
+  onStartMatch,
+  onSendChat,
+  onStartSoloChallenge,
+  onClose,
+}) => {
+  const [selectedMode, setSelectedMode] = useState<GameModeId>('hide_and_seek');
+  const [joinCodeInput, setJoinCodeInput] = useState<string>(initialJoinCode ?? '');
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [copiedKey, setCopiedKey] = useState<'code' | 'link' | null>(null);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [chatInput, setChatInput] = useState('');
+  const [scanningQr, setScanningQr] = useState(false);
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  useEffect(() => {
+    if (initialJoinCode && !joinCodeInput) {
+      setJoinCodeInput(initialJoinCode);
+    }
+  }, [initialJoinCode, joinCodeInput]);
+
+  useEffect(() => {
+    if (!lobby?.code) {
+      setQrDataUrl('');
+      return;
+    }
+    const url = `${window.location.origin}/?join=${lobby.code}`;
+    QRCode.toDataURL(url, {
+      width: 240,
+      margin: 2,
+      color: { dark: '#08101c', light: '#f8fafc' },
+    })
+      .then((data) => setQrDataUrl(data))
+      .catch(() => setQrDataUrl(''));
+  }, [lobby?.code]);
+
+  const stopCameraScan = () => {
+    setScanningQr(false);
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, []);
+
+  const handleStartQrScan = async () => {
+    setLocalError(null);
+    const DetectorCtor = (window as unknown as {
+      BarcodeDetector?: new (opts: { formats: string[] }) => {
+        detect: (src: HTMLVideoElement) => Promise<Array<{ rawValue: string }>>;
+      };
+    }).BarcodeDetector;
+    if (!DetectorCtor || !navigator.mediaDevices?.getUserMedia) {
+      setLocalError(
+        'In-browser QR camera scanning is unavailable here — point your phone camera at the host QR or type the 6-character Pairing Code.',
+      );
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+      });
+      streamRef.current = stream;
+      setScanningQr(true);
+      const detector = new DetectorCtor({ formats: ['qr_code'] });
+
+      window.setTimeout(async () => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play().catch(() => {});
+        }
+        const scanTick = async () => {
+          if (!streamRef.current || !videoRef.current) return;
+          try {
+            const found = await detector.detect(videoRef.current);
+            if (found.length > 0 && found[0].rawValue) {
+              const raw = found[0].rawValue;
+              const match = raw.match(/[?&](?:join|code)=([A-Z0-9]{6})/i) ?? raw.match(/([A-Z0-9]{6})/i);
+              if (match) {
+                const parsed = normalizePairingCode(match[1]);
+                setJoinCodeInput(parsed);
+                stopCameraScan();
+                return;
+              }
+            }
+          } catch {
+            // Keep scanning
+          }
+          if (streamRef.current) {
+            window.setTimeout(scanTick, 350);
+          }
+        };
+        void scanTick();
+      }, 120);
+    } catch {
+      setLocalError('Camera permission denied. Enter the 6-character Pairing Code manually.');
+      stopCameraScan();
+    }
+  };
+
+  const copyText = (text: string, which: 'code' | 'link') => {
+    navigator.clipboard?.writeText(text).catch(() => {});
+    setCopiedKey(which);
+    window.setTimeout(() => setCopiedKey(null), 1800);
+  };
+
+  const isHost = Boolean(lobby && profile && lobby.hostUid === profile.uid);
+  const myLobbyPlayer = profile ? players.find((p) => p.uid === profile.uid) ?? null : null;
+
+  const handleCreate = async () => {
+    setLocalError(null);
+    setBusyAction('create');
+    try {
+      await onCreateLobby(selectedMode);
+    } catch (e) {
+      setLocalError(e instanceof Error ? e.message : 'Unable to create room.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleJoin = async () => {
+    setLocalError(null);
+    setBusyAction('join');
+    try {
+      await onJoinLobby(joinCodeInput);
+    } catch (e) {
+      setLocalError(e instanceof Error ? e.message : 'Unable to join room.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="PBB House Account & Multiplayer Lobby"
+      className="fixed inset-0 z-30 flex items-center justify-center p-2.5 sm:p-6 bg-[#070a10]/85"
+    >
+      <div className="w-full max-w-5xl max-h-[94dvh] flex flex-col rounded-lg bg-[#0d1420] border border-[#2d3b52] shadow-2xl overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-[#1f2b3d] bg-[#101827]">
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src="/assets/aistudio/Pinoy_Big_Brother_eye__2025_.svg_e8903a32.png"
+              alt="PBB Logo"
+              className="w-9 h-7 object-contain shrink-0"
+            />
+            <div className="min-w-0">
+              <h2 className="font-display text-base sm:text-xl font-semibold text-[#f8fafc] truncate">
+                Bahay ni Kuya — Account &amp; Multiplayer Hub
+              </h2>
+              <p className="text-[11px] sm:text-xs text-[#94a3b8] truncate">
+                Google Account Profile · 6-Digit Pairing Code &amp; QR Invite · 4 Housemate Modes
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Account & Multiplayer Hub"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-md bg-[#172030] hover:bg-[#233046] border border-[#334155] flex items-center justify-center text-[#cbd5e1] hover:text-white cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Content */}
+        <div className="flex-1 overflow-y-auto house-scroll p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Left Column: Google Profile & Solo Practice */}
+          <div className="lg:col-span-5 space-y-4">
+            <div className="p-4 rounded-lg bg-[#111a2b] border border-[#243247] space-y-3.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-mono-tech uppercase tracking-wider text-[#38bdf8]">
+                  Housemate Profile
+                </span>
+                <span className="text-[11px] font-mono-tech text-[#94a3b8]">
+                  {isOnline ? 'Online' : 'Offline Mode'}
+                </span>
+              </div>
+
+              {!authReady ? (
+                <div className="text-xs text-[#94a3b8] py-3">Checking Google session...</div>
+              ) : profile ? (
+                <>
+                  <div className="flex items-center gap-3">
+                    {profile.photoURL ? (
+                      <img
+                        src={profile.photoURL}
+                        alt={profile.displayName}
+                        referrerPolicy="no-referrer"
+                        className="w-12 h-12 rounded-full border border-[#38bdf8]/70 object-cover shrink-0 bg-[#1e293b]"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 rounded-full border border-[#38bdf8]/70 bg-[#17304d] flex items-center justify-center font-display font-bold text-lg text-[#f8fafc] shrink-0">
+                        {profile.displayName.slice(0, 1).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="font-display font-semibold text-base text-[#f8fafc] truncate">
+                        {profile.displayName}
+                      </div>
+                      <div className="text-xs text-[#94a3b8] truncate">{profile.email}</div>
+                    </div>
+                  </div>
+
+                  {/* Career Stats */}
+                  <div className="grid grid-cols-4 gap-2 pt-1 text-center">
+                    <div className="p-2 rounded bg-[#0b121e] border border-[#1f2b3d]">
+                      <div className="font-mono-tech tabular-nums text-sm font-semibold text-[#f8fafc]">
+                        {profile.stats.gamesPlayed}
+                      </div>
+                      <div className="text-[10px] text-[#94a3b8]">Matches</div>
+                    </div>
+                    <div className="p-2 rounded bg-[#0b121e] border border-[#1f2b3d]">
+                      <div className="font-mono-tech tabular-nums text-sm font-semibold text-[#facc15]">
+                        {profile.stats.wins}
+                      </div>
+                      <div className="text-[10px] text-[#94a3b8]">Wins</div>
+                    </div>
+                    <div className="p-2 rounded bg-[#0b121e] border border-[#1f2b3d]">
+                      <div className="font-mono-tech tabular-nums text-sm font-semibold text-[#22c55e]">
+                        {profile.stats.tasksCompleted}
+                      </div>
+                      <div className="text-[10px] text-[#94a3b8]">Tasks</div>
+                    </div>
+                    <div className="p-2 rounded bg-[#0b121e] border border-[#1f2b3d]">
+                      <div className="font-mono-tech tabular-nums text-sm font-semibold text-[#f87171]">
+                        {profile.stats.violations}
+                      </div>
+                      <div className="text-[10px] text-[#94a3b8]">Strikes</div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={onSyncProfileChibi}
+                      className="flex-1 px-3 py-2 rounded bg-[#16273d] hover:bg-[#1f3654] border border-[#2d4868] text-xs font-medium text-[#e2e8f0] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#22c55e]" />
+                      <span>Save Chibi to Cloud</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onSignOut}
+                      className="px-3 py-2 rounded bg-[#1a1621] hover:bg-[#2a1f2d] border border-[#472c3a] text-xs font-medium text-[#fca5a5] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-xs text-[#cbd5e1] leading-relaxed">
+                    Sign in with Google to save your customized Chibi avatar across devices, record Housemate career wins, and join live multiplayer rooms.
+                  </p>
+                  <button
+                    type="button"
+                    data-testid="google-signin-btn"
+                    disabled={authBusy || !isOnline}
+                    onClick={onSignInGoogle}
+                    className="w-full px-4 py-2.5 rounded-md bg-[#f8fafc] hover:bg-[#38bdf8] disabled:opacity-50 text-[#08101c] font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    <span>{authBusy ? 'Connecting Google...' : 'Sign in with Google'}</span>
+                  </button>
+                  {!isOnline && (
+                    <p className="text-[11px] text-[#facc15]">
+                      Currently offline — solo House Tour and Ligtask Rush work offline anytime.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {(authError || localError) && (
+                <div className="p-2.5 rounded bg-[#45141b] border border-[#ef4444]/60 text-xs text-[#fecaca]">
+                  {localError || authError}
+                </div>
+              )}
+            </div>
+
+            {/* Solo / Offline Mini-Game Launcher */}
+            <div className="p-4 rounded-lg bg-[#111a2b] border border-[#243247] space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-mono-tech uppercase tracking-wider text-[#facc15]">
+                  Solo / Offline Modes
+                </span>
+                <Sparkles className="w-3.5 h-3.5 text-[#facc15]" />
+              </div>
+              <p className="text-xs text-[#94a3b8]">
+                Play immediately on your own — even offline when installed as a PWA.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onStartSoloChallenge('task_rush');
+                    onClose();
+                  }}
+                  className={`px-3 py-2.5 rounded-md border text-left cursor-pointer ${
+                    soloModeActive === 'task_rush'
+                      ? 'bg-[#143d2b] border-[#22c55e] text-white'
+                      : 'bg-[#162236] hover:bg-[#1e3250] border-[#2b3f5e] text-[#f8fafc]'
+                  }`}
+                >
+                  <div className="text-xs font-semibold">Ligtask Budget Rush</div>
+                  <div className="text-[11px] text-[#94a3b8] mt-0.5">5 rooms · 150s timer</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onStartSoloChallenge('free_roam');
+                    onClose();
+                  }}
+                  className={`px-3 py-2.5 rounded-md border text-left cursor-pointer ${
+                    soloModeActive === 'free_roam' || !soloModeActive
+                      ? 'bg-[#17304d] border-[#38bdf8] text-white'
+                      : 'bg-[#162236] hover:bg-[#1e3250] border-[#2b3f5e] text-[#f8fafc]'
+                  }`}
+                >
+                  <div className="text-xs font-semibold">Free House Tour</div>
+                  <div className="text-[11px] text-[#94a3b8] mt-0.5">All 16 rooms open</div>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Live Multiplayer Room (Pairing Code + QR + Mode Picker) */}
+          <div className="lg:col-span-7 flex flex-col gap-4">
+            {!lobby ? (
+              <div className="p-4 sm:p-5 rounded-lg bg-[#111a2b] border border-[#243247] space-y-5">
+                <div>
+                  <h3 className="font-display text-base font-semibold text-[#f8fafc]">
+                    Host or Join a Multiplayer House
+                  </h3>
+                  <p className="text-xs text-[#94a3b8] mt-0.5">
+                    Create a room to generate a 6-character Pairing Code &amp; scannable QR Code, or join a friend’s house.
+                  </p>
+                </div>
+
+                {/* Game Mode Selector for Host */}
+                <div className="space-y-2">
+                  <div className="text-xs font-mono-tech uppercase tracking-wider text-[#94a3b8]">
+                    Select Game Mode
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {(Object.values(GAME_MODES) as Array<(typeof GAME_MODES)[GameModeId]>).map(
+                      (m) => {
+                        const active = selectedMode === m.id;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => setSelectedMode(m.id)}
+                            className={`p-3 rounded-md border text-left transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#17304d] border-[#38bdf8] text-white'
+                                : 'bg-[#0d1420] border-[#243247] text-[#cbd5e1] hover:border-[#475569]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold">{m.name}</span>
+                              <span className="text-[10px] font-mono-tech text-[#94a3b8]">
+                                {m.minPlayers}+ players
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#94a3b8] mt-1 leading-snug">
+                              {m.summary}
+                            </p>
+                          </button>
+                        );
+                      },
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-stretch gap-3 pt-1">
+                  {/* Create Room */}
+                  <button
+                    type="button"
+                    data-testid="create-lobby-btn"
+                    disabled={!profile || !isOnline || busyAction !== null}
+                    onClick={handleCreate}
+                    className="sm:w-auto px-4 py-3 rounded-md bg-[#38bdf8] hover:bg-[#7dd3fc] disabled:opacity-45 text-[#08101c] font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Users className="w-4 h-4" />
+                    <span>
+                      {busyAction === 'create' ? 'Creating Room...' : 'Create Room & Get QR'}
+                    </span>
+                  </button>
+
+                  {/* Join by Pairing Code */}
+                  <div className="flex-1 flex items-center gap-1.5 min-w-0">
+                    <input
+                      type="text"
+                      value={joinCodeInput}
+                      onChange={(e) => setJoinCodeInput(normalizePairingCode(e.target.value))}
+                      placeholder="CODE (6)"
+                      aria-label="6-character pairing code"
+                      maxLength={6}
+                      className="flex-1 min-w-[96px] px-3 py-2.5 rounded-md bg-[#090e18] border border-[#334155] text-sm font-mono-tech uppercase tracking-[0.14em] text-[#f8fafc] placeholder:text-[#64748b] focus:outline-none focus:border-[#38bdf8]"
+                    />
+                    <button
+                      type="button"
+                      data-testid="join-lobby-btn"
+                      disabled={
+                        !profile || !isOnline || joinCodeInput.length !== 6 || busyAction !== null
+                      }
+                      onClick={handleJoin}
+                      className="px-3.5 py-2.5 rounded-md bg-[#22c55e] hover:bg-[#4ade80] disabled:opacity-45 text-[#06130b] font-semibold text-sm flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      <span>Join</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={scanningQr ? stopCameraScan : handleStartQrScan}
+                      aria-label="Scan QR Code"
+                      title="Scan Host QR Code"
+                      className="px-3 py-2.5 rounded-md bg-[#16273d] hover:bg-[#1e3756] border border-[#2d4868] text-[#e2e8f0] cursor-pointer shrink-0"
+                    >
+                      <QrCode className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {!profile && (
+                  <p className="text-[11px] text-[#94a3b8]">
+                    Sign in with Google on the left to host or join live Firebase multiplayer lobbies.
+                  </p>
+                )}
+
+                {scanningQr && (
+                  <div className="p-3 rounded-md bg-[#090e18] border border-[#38bdf8]/70 space-y-2">
+                    <div className="flex items-center justify-between text-xs text-[#bae6fd]">
+                      <span className="flex items-center gap-1.5">
+                        <Camera className="w-3.5 h-3.5" /> Point camera at Host QR Code
+                      </span>
+                      <button
+                        type="button"
+                        onClick={stopCameraScan}
+                        className="text-[#fca5a5] underline cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                    <video
+                      ref={videoRef}
+                      playsInline
+                      muted
+                      className="w-full max-h-44 rounded object-cover bg-black"
+                    />
+                  </div>
+                )}
+              </div>
+            ) : (
+              /* Active Lobby View with Pairing Code, QR Code, Player List & Chat */
+              <div className="p-4 sm:p-5 rounded-lg bg-[#111a2b] border border-[#2b4263] space-y-4">
+                {/* Pairing Code + QR Invite Banner */}
+                <div className="flex flex-col sm:flex-row items-center gap-4 pb-4 border-b border-[#1f2b3d]">
+                  {qrDataUrl && (
+                    <div className="p-1.5 rounded-md bg-[#f8fafc] shrink-0">
+                      <img
+                        src={qrDataUrl}
+                        alt={`QR Invite for Room ${lobby.code}`}
+                        className="w-28 h-28 block"
+                      />
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0 text-center sm:text-left space-y-2">
+                    <div className="text-[11px] font-mono-tech uppercase tracking-wider text-[#38bdf8]">
+                      Active Pairing Code · Scan QR or Share Code
+                    </div>
+                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                      <span
+                        data-testid="active-pairing-code"
+                        className="font-mono-tech text-2xl sm:text-3xl font-bold tracking-[0.26em] text-[#facc15]"
+                      >
+                        {lobby.code}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyText(lobby.code, 'code')}
+                        className="px-2.5 py-1.5 rounded bg-[#16273d] hover:bg-[#1e3756] border border-[#2d4868] text-xs text-[#e2e8f0] flex items-center gap-1 cursor-pointer"
+                      >
+                        {copiedKey === 'code' ? (
+                          <Check className="w-3.5 h-3.5 text-[#22c55e]" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        <span>{copiedKey === 'code' ? 'Copied' : 'Code'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyText(`${window.location.origin}/?join=${lobby.code}`, 'link')
+                        }
+                        className="px-2.5 py-1.5 rounded bg-[#16273d] hover:bg-[#1e3756] border border-[#2d4868] text-xs text-[#e2e8f0] flex items-center gap-1 cursor-pointer"
+                      >
+                        {copiedKey === 'link' ? (
+                          <Check className="w-3.5 h-3.5 text-[#22c55e]" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        <span>{copiedKey === 'link' ? 'Link Copied' : 'Invite Link'}</span>
+                      </button>
+                    </div>
+                    <div className="text-xs text-[#94a3b8]">
+                      Mode: <strong className="text-[#f8fafc]">{GAME_MODES[lobby.mode].name}</strong> · Round {lobby.round} · {players.length}/12 Housemates
+                    </div>
+                  </div>
+                </div>
+
+                {/* Host Mode Selector when Waiting */}
+                {isHost && lobby.status === 'waiting' && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {(Object.values(GAME_MODES) as Array<(typeof GAME_MODES)[GameModeId]>).map(
+                      (m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => onChangeMode(m.id)}
+                          className={`px-3 py-1.5 rounded text-xs font-medium cursor-pointer whitespace-nowrap ${
+                            lobby.mode === m.id
+                              ? 'bg-[#38bdf8] text-[#08101c] font-semibold'
+                              : 'bg-[#0d1420] text-[#cbd5e1] border border-[#243247] hover:border-[#475569]'
+                          }`}
+                        >
+                          {m.name}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                )}
+
+                {/* Connected Housemates Roster */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {players.map((p) => {
+                    const pIsHost = p.uid === lobby.hostUid;
+                    return (
+                      <div
+                        key={p.uid}
+                        className="px-3 py-2 rounded bg-[#0d1420] border border-[#243247] flex items-center justify-between gap-2"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          {p.photoURL ? (
+                            <img
+                              src={p.photoURL}
+                              alt={p.displayName}
+                              referrerPolicy="no-referrer"
+                              className="w-7 h-7 rounded-full object-cover shrink-0"
+                            />
+                          ) : (
+                            <div className="w-7 h-7 rounded-full bg-[#1e3a5f] flex items-center justify-center text-xs font-bold text-white shrink-0">
+                              {p.displayName.slice(0, 1).toUpperCase()}
+                            </div>
+                          )}
+                          <span className="text-xs font-medium text-[#f8fafc] truncate">
+                            {p.displayName}
+                          </span>
+                          {pIsHost && <Crown className="w-3.5 h-3.5 text-[#facc15] shrink-0" />}
+                        </div>
+                        <span
+                          className={`text-[10px] font-mono-tech uppercase ${
+                            p.ready ? 'text-[#22c55e]' : 'text-[#94a3b8]'
+                          }`}
+                        >
+                          {p.ready ? 'Ready' : 'Joined'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Live Lobby Feed + Quick Chat */}
+                <div className="rounded bg-[#090e18] border border-[#1f2b3d] p-2.5 space-y-2">
+                  <div className="max-h-28 overflow-y-auto house-scroll space-y-1 text-xs">
+                    {events.length === 0 ? (
+                      <div className="text-[#64748b]">No Kuya announcements yet.</div>
+                    ) : (
+                      events.map((ev) => (
+                        <div key={ev.id} className="text-[#cbd5e1] leading-snug">
+                          <span className="font-mono-tech text-[10px] text-[#38bdf8] mr-1.5">
+                            [{ev.type.toUpperCase()}]
+                          </span>
+                          {ev.text}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!chatInput.trim()) return;
+                      void onSendChat(chatInput.trim());
+                      setChatInput('');
+                    }}
+                    className="flex items-center gap-1.5"
+                  >
+                    <input
+                      type="text"
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      placeholder="Send message to Housemates..."
+                      maxLength={140}
+                      className="flex-1 px-2.5 py-1.5 rounded bg-[#111927] border border-[#2b3b52] text-xs text-[#f8fafc] placeholder:text-[#64748b] focus:outline-none focus:border-[#38bdf8]"
+                    />
+                    <button
+                      type="submit"
+                      aria-label="Send message"
+                      className="px-2.5 py-1.5 rounded bg-[#16273d] hover:bg-[#1e3756] text-[#38bdf8] cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                    </button>
+                  </form>
+                </div>
+
+                {/* Lobby Action Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => void onLeaveLobby()}
+                    className="px-3.5 py-2 rounded bg-[#2b141a] hover:bg-[#421d26] border border-[#7f1d1d] text-xs font-medium text-[#fecaca] cursor-pointer"
+                  >
+                    Leave Room
+                  </button>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void onToggleReady()}
+                      className={`px-4 py-2 rounded text-xs font-semibold cursor-pointer ${
+                        myLobbyPlayer?.ready
+                          ? 'bg-[#14532d] text-[#dcfce7] border border-[#22c55e]'
+                          : 'bg-[#16273d] text-[#e2e8f0] border border-[#2d4868]'
+                      }`}
+                    >
+                      {myLobbyPlayer?.ready ? 'Ready!' : 'Mark Ready'}
+                    </button>
+
+                    {isHost && (
+                      <button
+                        type="button"
+                        data-testid="start-multiplayer-match-btn"
+                        disabled={
+                          players.length < GAME_MODES[lobby.mode].minPlayers &&
+                          lobby.mode !== 'free_roam'
+                        }
+                        onClick={() => {
+                          void onStartMatch().then(() => onClose());
+                        }}
+                        className="px-5 py-2 rounded bg-[#facc15] hover:bg-[#fde047] disabled:opacity-45 text-[#08101c] font-display font-semibold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      >
+                        <Play className="w-4 h-4" />
+                        <span>
+                          {players.length < GAME_MODES[lobby.mode].minPlayers
+                            ? `Need ${GAME_MODES[lobby.mode].minPlayers}+ Players`
+                            : 'Start Match'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

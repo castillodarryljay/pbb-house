@@ -31,6 +31,14 @@ import {
 } from './textures';
 import { ChibiCharacterRig } from './chibiCharacter';
 import { DEFAULT_CHIBI_CONFIG, computeChaseCameraPosition } from './chibiConfig';
+import {
+  canAccessControlRoomPanels,
+  type GameModeId,
+  type LobbyPlayerRecord,
+  type LobbyStatus,
+  type SabotageKind,
+} from './gameModes';
+import { RemotePlayersManager } from './remotePlayers';
 import type {
   ActivePanel,
   AppViewMode,
@@ -53,12 +61,21 @@ function dampAngle(current: number, target: number, lambda: number, dt: number):
   return current + diff * (1 - Math.exp(-lambda * dt));
 }
 
+export type GameActionKind =
+  | 'task_station'
+  | 'tag_player'
+  | 'eliminate_player'
+  | 'report_body'
+  | 'meeting_bell'
+  | 'sabotage_fix';
+
 export interface EngineCallbacks {
   onTelemetry: (telemetry: PlayerTelemetry) => void;
   onToggleRoomLight: (roomId: RoomId) => void;
   onOpenPanel: (panel: ActivePanel, cctvCameraId?: string) => void;
   onSystemAction: (action: 'tv' | 'sauna' | 'treadmill' | 'faucet' | 'confession' | 'elevator') => void;
   onToast: (message: string) => void;
+  onGameAction?: (kind: GameActionKind, targetId: string) => void;
 }
 
 const POOL_LIGHT_COUNT = 4;
@@ -117,6 +134,18 @@ export class HouseEngine {
 
   private player: PlayerBody;
   private chibi: ChibiCharacterRig;
+  private remotePlayers = new RemotePlayersManager();
+  private multiplayerMeta: {
+    mode: GameModeId;
+    status: LobbyStatus;
+    localPlayer: LobbyPlayerRecord | null;
+    sabotage: SabotageKind;
+  } = {
+    mode: 'free_roam',
+    status: 'waiting',
+    localPlayer: null,
+    sabotage: 'none',
+  };
   private cameraMode: CameraMode = 'third_person';
   private currentChaseDist = 2.45;
   private chibiFacingYaw = Math.PI;
@@ -322,6 +351,7 @@ export class HouseEngine {
     this.chibi.root.position.set(spawn.x, 0, spawn.z);
     this.chibi.root.rotation.y = this.chibiFacingYaw;
     this.scene.add(this.chibi.root);
+    this.scene.add(this.remotePlayers.root);
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.playerCamera);
@@ -331,6 +361,34 @@ export class HouseEngine {
     this.bindEvents();
     this.lastFrameMs = performance.now();
     this.tick();
+  }
+
+  public syncMultiplayerState(
+    players: LobbyPlayerRecord[],
+    localUid: string | null,
+    mode: GameModeId,
+    status: LobbyStatus,
+    sabotage: SabotageKind,
+  ) {
+    const localPlayer = localUid ? players.find((p) => p.uid === localUid) ?? null : null;
+    const prevSab = this.multiplayerMeta.sabotage;
+    this.multiplayerMeta = { mode, status, localPlayer, sabotage };
+    this.remotePlayers.syncFromLobby(
+      players,
+      localUid,
+      mode,
+      status,
+      localPlayer?.role ?? 'housemate',
+    );
+    this.remotePlayers.syncTaskBeacons(
+      localPlayer?.assignedTaskIds ?? [],
+      localPlayer?.completedTaskIds ?? [],
+      mode,
+      status,
+    );
+    if (prevSab !== sabotage) {
+      this.applySystemsToScene();
+    }
   }
 
   public setChibiConfig(config: ChibiCharacterConfig) {
@@ -397,6 +455,7 @@ export class HouseEngine {
   }
 
   public setActivePanel(panel: ActivePanel) {
+    const changed = this.activePanel !== panel;
     this.activePanel = panel;
     if (panel !== 'none') {
       this.keysHeld.clear();
@@ -407,6 +466,9 @@ export class HouseEngine {
       if (document.pointerLockElement === this.renderer.domElement) {
         document.exitPointerLock?.();
       }
+    }
+    if (changed && !this.disposed) {
+      this.renderActiveView();
     }
   }
 
@@ -617,6 +679,9 @@ export class HouseEngine {
       this.audio.playCctvSwitch();
     }
     this.cctvState = cctv;
+    if (this.activePanel === 'cctv' && !this.disposed) {
+      this.renderActiveView();
+    }
   }
 
   public toggleElevator() {
@@ -771,12 +836,32 @@ export class HouseEngine {
       this.audio.playSwitchClick(nextOn);
       this.callbacks.onToggleRoomLight(roomId);
     } else if (prompt.kind === 'control_desk') {
+      const room = getRoomAtPosition(this.player.x, this.player.z);
+      if (!canAccessControlRoomPanels(room.id, this.player.x, this.player.z)) {
+        this.callbacks.onToast('Camera & Control access is restricted to the 2F Control Room!');
+        return;
+      }
       this.audio.playSwitchClick(true);
       this.callbacks.onOpenPanel('control_room');
     } else if (prompt.kind === 'cctv_desk') {
+      const room = getRoomAtPosition(this.player.x, this.player.z);
+      if (!canAccessControlRoomPanels(room.id, this.player.x, this.player.z)) {
+        this.callbacks.onToast('CCTV Cameras can only be accessed inside the 2F Control Room!');
+        return;
+      }
       this.audio.playCctvSwitch();
       const camId = prompt.targetId.startsWith('cam_') ? prompt.targetId : undefined;
       this.callbacks.onOpenPanel('cctv', camId);
+    } else if (
+      prompt.kind === 'task_station' ||
+      prompt.kind === 'tag_player' ||
+      prompt.kind === 'eliminate_player' ||
+      prompt.kind === 'report_body' ||
+      prompt.kind === 'meeting_bell' ||
+      prompt.kind === 'sabotage_fix'
+    ) {
+      this.audio.playApplianceChime(true);
+      this.callbacks.onGameAction?.(prompt.kind, prompt.targetId);
     } else if (prompt.kind === 'physics_prop') {
       const prop = this.physicsProps.find((p) => p.id === prompt.targetId);
       if (prop) {
@@ -826,13 +911,14 @@ export class HouseEngine {
 
   private applySystemsToScene() {
     const sys = this.systems;
-    const dayScale = sys.masterPower ? sys.daylightIntensity / 100 : 0.08;
+    const sabotagedLightsOut = this.multiplayerMeta.sabotage === 'lights_out';
+    const dayScale = sabotagedLightsOut ? 0.06 : sys.masterPower ? sys.daylightIntensity / 100 : 0.08;
 
     this.sunLight.intensity = 0.12 + dayScale * 0.76;
     this.hemiLight.intensity = 0.14 + dayScale * 0.42;
 
     // Sky / exterior atmosphere color based on daylight level
-    if (sys.alarmMode) {
+    if (sys.alarmMode || this.multiplayerMeta.sabotage === 'lockdown') {
       this.scene.background = new THREE.Color(0x1d0b0e);
       (this.scene.fog as THREE.FogExp2).color.setHex(0x1d0b0e);
     } else if (dayScale > 0.65) {
@@ -851,7 +937,7 @@ export class HouseEngine {
       const node = this.built.roomLights.get(room.id);
       if (!node) continue;
       const cfg = sys.lights[room.id];
-      const active = sys.masterPower && cfg.on && cfg.brightness > 0;
+      const active = !sabotagedLightsOut && sys.masterPower && cfg.on && cfg.brightness > 0;
       const power = active ? cfg.brightness / 100 : 0;
 
       node.fixtureMat.emissive.set(cfg.color);
@@ -906,12 +992,13 @@ export class HouseEngine {
     const candidates = this.lightCandidates;
     candidates.length = 0;
     const sys = this.systems;
+    const sabotagedLightsOut = this.multiplayerMeta.sabotage === 'lights_out';
 
     for (let i = 0; i < ROOMS.length; i++) {
       const room = ROOMS[i];
       const cfg = sys.lights[room.id];
       const node = this.built.roomLights.get(room.id);
-      if (!node || !sys.masterPower || !cfg.on || cfg.brightness <= 0) continue;
+      if (!node || sabotagedLightsOut || !sys.masterPower || !cfg.on || cfg.brightness <= 0) continue;
       const power = cfg.brightness / 100;
       const distSq = node.center.distanceToSquared(referencePos);
       candidates.push({ distSq, pos: node.center, color: cfg.color, power });
@@ -1054,6 +1141,19 @@ export class HouseEngine {
         kind: spotHit.spot.kind,
         targetId: spotHit.spot.id,
       };
+    }
+
+    // Multiplayer / Game Mode proximity actions (Tag, Eliminate, Report, Tasks, Meeting Bell, Sabotage Fix)
+    const currentRoom = getRoomAtPosition(this.player.x, this.player.z);
+    const gamePrompt = this.remotePlayers.findProximityPrompt(
+      this.player.x,
+      this.player.z,
+      currentRoom.id,
+      this.multiplayerMeta.localPlayer,
+      this.multiplayerMeta.sabotage,
+    );
+    if (gamePrompt) {
+      bestPrompt = gamePrompt;
     }
 
     this.currentPrompt = bestPrompt;
@@ -1269,6 +1369,9 @@ export class HouseEngine {
         mesh.rotation.z -= prop.vx * dt * 2.2;
       }
     }
+
+    // 8. Smoothly interpolate Remote Multiplayer Chibis & Task Beacons
+    this.remotePlayers.updateFrame(dt, this.elapsed);
   }
 
   private renderControlRoomMonitors() {
@@ -1542,8 +1645,16 @@ export class HouseEngine {
         (this.keysHeld.has('KeyW') ? 1 : 0) - (this.keysHeld.has('KeyS') ? 1 : 0);
       const kbRight =
         (this.keysHeld.has('KeyD') ? 1 : 0) - (this.keysHeld.has('KeyA') ? 1 : 0);
-      const forward = THREE.MathUtils.clamp(kbForward + this.virtualForward, -1, 1);
-      const right = THREE.MathUtils.clamp(kbRight + this.virtualRight, -1, 1);
+      const seekerFrozenInCountdown =
+        this.multiplayerMeta.mode === 'hide_and_seek' &&
+        this.multiplayerMeta.status === 'countdown' &&
+        this.multiplayerMeta.localPlayer?.role === 'seeker';
+      const forward = seekerFrozenInCountdown
+        ? 0
+        : THREE.MathUtils.clamp(kbForward + this.virtualForward, -1, 1);
+      const right = seekerFrozenInCountdown
+        ? 0
+        : THREE.MathUtils.clamp(kbRight + this.virtualRight, -1, 1);
       const sprint = this.keysHeld.has('ShiftLeft') || this.keysHeld.has('ShiftRight');
       const crouch = this.keysHeld.has('ControlLeft') || this.keysHeld.has('KeyV');
 
@@ -1731,6 +1842,9 @@ export class HouseEngine {
     this.renderer.setPixelRatio(this.currentDpr);
     this.updateCameraProjection(w, h);
     this.renderer.setSize(w, h);
+    if (!this.disposed) {
+      this.renderActiveView();
+    }
   };
 
   private handleContextMenu = (e: MouseEvent) => {
@@ -1820,6 +1934,7 @@ export class HouseEngine {
     this.renderer.domElement.removeEventListener('touchcancel', this.handleTouchEnd);
 
     this.monitorTargets.forEach((rt) => rt.dispose());
+    this.remotePlayers.dispose();
     this.chibi.dispose();
     this.built.dispose();
     this.textures.dispose();

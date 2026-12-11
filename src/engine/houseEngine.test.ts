@@ -38,6 +38,18 @@ import {
   randomizeChibiConfig,
   sanitizeChibiConfig,
 } from './chibiConfig';
+import {
+  HOUSE_TASKS,
+  assignMatchRolesAndTasks,
+  canAccessControlRoomPanels,
+  evaluateMatchOutcome,
+  generatePairingCode,
+  isValidPairingCode,
+  normalizePairingCode,
+  parseJoinCodeFromUrl,
+  tallyEvictionVotes,
+} from './gameModes';
+import { PBB_HANDBOOK_SECTIONS } from './pbbHandbook';
 
 test('blueprint defines all 16 distinct rooms including Control Room and 14 CCTV cameras', () => {
   assert.equal(ROOMS.length, 16);
@@ -353,6 +365,101 @@ test('Chase Cam spring-arm solver blocks wall/ceiling clipping while passing cle
   const ceilCam = computeChaseCameraPosition(0, 2.0, 1.8, 0, 0.9, 0.435, 3.0, [], 3.2, 0.24);
   assert.ok(ceilCam.y <= 3.05, `Chase cam must stay beneath ceiling (y=${ceilCam.y.toFixed(3)})`);
 });
+
+test('2F Control Room restriction strictly blocks 1F rooms & elevator cabs and unlocks only inside 2F Control Room', () => {
+  assert.equal(canAccessControlRoomPanels('living', 5.0, 14.0), false);
+  assert.equal(canAccessControlRoomPanels('confession', 7.4, -13.7), false);
+  assert.equal(canAccessControlRoomPanels('elevator', 14.0, 4.2), false);
+  // Standing inside 2F elevator cab (z=4.2) before stepping into Control Room suite (z>=5.2) is still blocked
+  assert.equal(canAccessControlRoomPanels('control_room', 32.6, 4.2), false);
+  // Stepping inside 2F Control Room suite (e.g. control desk area at x=32.6, z=8.8) unlocks access
+  const crSpawn = ROOM_MAP.control_room.spawnPoint;
+  assert.equal(canAccessControlRoomPanels('control_room', crSpawn.x, crSpawn.z), true);
+  assert.equal(canAccessControlRoomPanels('control_room', 31.0, 9.5), true);
+});
+
+test('Pairing codes and QR deep-link URLs generate, normalize, and parse safely', () => {
+  const code = generatePairingCode();
+  assert.equal(code.length, 6);
+  assert.equal(isValidPairingCode(code), true);
+  assert.equal(normalizePairingCode(' ab-9x 2z! '), 'AB9X2Z');
+  assert.equal(isValidPairingCode('SHORT'), false);
+
+  assert.equal(parseJoinCodeFromUrl('?join=kuy48b'), 'KUY48B');
+  assert.equal(parseJoinCodeFromUrl('?code=pbb205'), 'PBB205');
+  assert.equal(parseJoinCodeFromUrl('?join=bad'), null);
+});
+
+test('Game mode role assignment, outcomes, eviction voting tally, and PBB handbook rules work accurately', () => {
+  // PBB Handbook chapters & Weekly Task stations
+  assert.equal(PBB_HANDBOOK_SECTIONS.length, 6);
+  assert.equal(HOUSE_TASKS.length, 12);
+
+  // Hide & Seek role assignment & win conditions
+  const hs = assignMatchRolesAndTasks(['u1', 'u2', 'u3'], 'hide_and_seek', () => 0.25);
+  assert.ok(hs.seekerUid);
+  const hsPlayers = ['u1', 'u2', 'u3'].map((uid) => ({
+    uid,
+    displayName: uid,
+    role: hs.rolesByUid[uid],
+    alive: true,
+    caught: false,
+  }));
+  assert.equal(hsPlayers.filter((p) => p.role === 'seeker').length, 1);
+  assert.equal(hsPlayers.filter((p) => p.role === 'hider').length, 2);
+
+  assert.equal(evaluateMatchOutcome('hide_and_seek', hsPlayers, 0, 0, 5000).ended, false);
+  assert.equal(evaluateMatchOutcome('hide_and_seek', hsPlayers, 0, 0, 0).winner, 'hiders');
+  const allTagged = hsPlayers.map((p) =>
+    p.role === 'hider' ? { ...p, alive: false, caught: true } : p,
+  );
+  assert.equal(evaluateMatchOutcome('hide_and_seek', allTagged, 0, 0, 5000).winner, 'seeker');
+
+  // Impostor mode (6 players -> 2 impostors, 4 housemates)
+  const imp = assignMatchRolesAndTasks(['a', 'b', 'c', 'd', 'e', 'f'], 'impostor', () => 0.1);
+  assert.equal(imp.impostorUids.length, 2);
+  assert.equal(imp.totalTasksGoal, 16); // 4 crew * 4 tasks
+  const impPlayers = ['a', 'b', 'c', 'd', 'e', 'f'].map((uid) => ({
+    uid,
+    displayName: uid,
+    role: imp.rolesByUid[uid],
+    alive: true,
+    caught: false,
+  }));
+  assert.equal(evaluateMatchOutcome('impostor', impPlayers, 16, 16, 120000).winner, 'housemates');
+  const impEvictedAll = impPlayers.map((p) =>
+    p.role === 'impostor' ? { ...p, alive: false } : p,
+  );
+  assert.equal(evaluateMatchOutcome('impostor', impEvictedAll, 16, 2, 120000).winner, 'housemates');
+  const crewReduced = impPlayers.map((p, idx) =>
+    p.role === 'housemate' && idx >= 2 ? { ...p, alive: false } : p,
+  );
+  assert.equal(evaluateMatchOutcome('impostor', crewReduced, 16, 2, 120000).winner, 'impostor');
+
+  // Eviction voting tally
+  const clearEvict = tallyEvictionVotes([
+    { uid: 'p1', alive: true, voteTargetUid: 'p3' },
+    { uid: 'p2', alive: true, voteTargetUid: 'p3' },
+    { uid: 'p3', alive: true, voteTargetUid: 'SKIP' },
+  ]);
+  assert.equal(clearEvict.evictedUid, 'p3');
+  assert.equal(clearEvict.tie, false);
+
+  const tiedEvict = tallyEvictionVotes([
+    { uid: 'p1', alive: true, voteTargetUid: 'p2' },
+    { uid: 'p2', alive: true, voteTargetUid: 'p1' },
+  ]);
+  assert.equal(tiedEvict.evictedUid, null);
+  assert.equal(tiedEvict.tie, true);
+
+  const skipMajority = tallyEvictionVotes([
+    { uid: 'p1', alive: true, voteTargetUid: 'SKIP' },
+    { uid: 'p2', alive: true, voteTargetUid: 'SKIP' },
+    { uid: 'p3', alive: true, voteTargetUid: 'p1' },
+  ]);
+  assert.equal(skipMajority.evictedUid, null);
+});
+
 
 
 

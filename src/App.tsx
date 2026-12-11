@@ -1,15 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { auth } from './firebase';
+import { AccountLobbyModal } from './components/AccountLobbyModal';
 import { BlueprintOverlay } from './components/BlueprintOverlay';
 import { CctvConsoleOverlay } from './components/CctvConsoleOverlay';
 import { CharacterStudioModal } from './components/CharacterStudioModal';
 import { ControlRoomModal } from './components/ControlRoomModal';
 import { ElevatorPanelModal } from './components/ElevatorPanelModal';
+import { GameModeHud, type SoloChallengeState } from './components/GameModeHud';
+import { HandbookModal } from './components/HandbookModal';
 import { HudOverlay } from './components/HudOverlay';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PauseModal } from './components/PauseModal';
 import { TitleOverlay } from './components/TitleOverlay';
-import { HouseEngine } from './engine/HouseEngine';
+import { MatchOutcomeModal, VotingMeetingModal } from './components/VotingMeetingModal';
+import { HouseEngine, type GameActionKind } from './engine/HouseEngine';
 import { loadSavedChibiConfig, saveChibiConfig } from './engine/chibiConfig';
+import {
+  GAME_MODES,
+  HOUSE_TASKS,
+  assignMatchRolesAndTasks,
+  canAccessControlRoomPanels,
+  evaluateMatchOutcome,
+  parseJoinCodeFromUrl,
+  type GameModeId,
+  type LobbyEventRecord,
+  type LobbyPlayerRecord,
+  type LobbyRecord,
+  type SabotageKind,
+  type UserProfileRecord,
+} from './engine/gameModes';
 import {
   applyLightingPreset,
   createInitialHouseSystems,
@@ -30,6 +50,30 @@ import type {
   PlayerTelemetry,
   RoomId,
 } from './engine/types';
+import {
+  callLobbyEmergencyMeeting,
+  changeLobbyMode,
+  completeLobbyTask,
+  concludeLobbyMatch,
+  createMultiplayerLobby,
+  joinMultiplayerLobby,
+  leaveMultiplayerLobby,
+  loadOrCreateUserProfile,
+  performTagOrEliminate,
+  publishPlayerTransform,
+  resetLobbyToWaiting,
+  resolveEvictionMeeting,
+  saveUserProfileChibi,
+  sendLobbyEvent,
+  setPlayerReady,
+  signInWithGoogleAccount,
+  signOutGoogleAccount,
+  startMultiplayerMatch,
+  submitEvictionVote,
+  subscribeLobbySession,
+  transitionCountdownToPlaying,
+  triggerLobbySabotage,
+} from './services/firebaseService';
 
 const INITIAL_CCTV: CctvUiState = {
   activeCameraId: CCTV_CAMERAS[0].id,
@@ -141,15 +185,37 @@ const INITIAL_TELEMETRY: PlayerTelemetry = {
   interactPrompt: null,
 };
 
+function buildSoloChallenge(mode: GameModeId): SoloChallengeState | null {
+  if (mode !== 'task_rush') return null;
+  const assign = assignMatchRolesAndTasks(['solo_local'], 'task_rush');
+  const assignedTaskIds = assign.tasksByUid['solo_local'] ?? [];
+  return {
+    mode: 'task_rush',
+    status: 'playing',
+    assignedTaskIds,
+    completedTaskIds: [],
+    endsAtMs: Date.now() + GAME_MODES.task_rush.durationSeconds * 1000,
+    outcomeText: '',
+  };
+}
+
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<HouseEngine | null>(null);
 
+  const [initialJoinCode] = useState<string | null>(() =>
+    parseJoinCodeFromUrl(window.location.search),
+  );
   const [viewMode, setViewMode] = useState<AppViewMode>(() => {
     const params = new URLSearchParams(window.location.search);
-    return params.get('autostart') === '1' ? 'playing' : 'title';
+    if (params.get('autostart') === '1' || parseJoinCodeFromUrl(window.location.search)) {
+      return 'playing';
+    }
+    return 'title';
   });
-  const [activePanel, setActivePanel] = useState<ActivePanel>('none');
+  const [activePanel, setActivePanel] = useState<ActivePanel>(() =>
+    parseJoinCodeFromUrl(window.location.search) ? 'lobby' : 'none',
+  );
   const [systems, setSystems] = useState<HouseSystemsState>(loadSavedHouseSystems);
   const [chibiConfig, setChibiConfig] = useState<ChibiCharacterConfig>(loadSavedChibiConfig);
   const [cameraMode, setCameraMode] = useState<CameraMode>(loadSavedCameraMode);
@@ -161,11 +227,332 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
+  // Firebase Auth, User Profile & Live Multiplayer State
+  const [isOnline, setIsOnline] = useState(() => navigator.onLine);
+  const [authReady, setAuthReady] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [userProfile, setUserProfile] = useState<UserProfileRecord | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const [activeLobbyCode, setActiveLobbyCode] = useState<string | null>(null);
+  const [lobby, setLobby] = useState<LobbyRecord | null>(null);
+  const [lobbyPlayers, setLobbyPlayers] = useState<LobbyPlayerRecord[]>([]);
+  const [lobbyEvents, setLobbyEvents] = useState<LobbyEventRecord[]>([]);
+
+  // Solo / Offline Challenge State
+  const [soloChallenge, setSoloChallenge] = useState<SoloChallengeState | null>(null);
+
+  const telemetryRef = useRef(telemetry);
+  telemetryRef.current = telemetry;
+  const chibiConfigRef = useRef(chibiConfig);
+  chibiConfigRef.current = chibiConfig;
+  const userProfileRef = useRef(userProfile);
+  userProfileRef.current = userProfile;
+  const lobbyRef = useRef(lobby);
+  lobbyRef.current = lobby;
+  const lobbyPlayersRef = useRef(lobbyPlayers);
+  lobbyPlayersRef.current = lobbyPlayers;
+  const soloChallengeRef = useRef(soloChallenge);
+  soloChallengeRef.current = soloChallenge;
+
+  const canUseControlRoom = canAccessControlRoomPanels(
+    telemetry.roomId,
+    telemetry.x,
+    telemetry.z,
+  );
+
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToastMessage(null), 2600);
+    toastTimerRef.current = window.setTimeout(() => setToastMessage(null), 2800);
   }, []);
+
+  // Online / Offline status tracking
+  useEffect(() => {
+    const goOnline = () => setIsOnline(true);
+    const goOffline = () => setIsOnline(false);
+    window.addEventListener('online', goOnline);
+    window.addEventListener('offline', goOffline);
+    return () => {
+      window.removeEventListener('online', goOnline);
+      window.removeEventListener('offline', goOffline);
+    };
+  }, []);
+
+  // Firebase Auth listener
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      setFirebaseUser(user);
+      if (!user) {
+        setUserProfile(null);
+        setActiveLobbyCode(null);
+        setLobby(null);
+        setLobbyPlayers([]);
+        setLobbyEvents([]);
+        setAuthReady(true);
+        return;
+      }
+      if (!navigator.onLine) {
+        setAuthReady(true);
+        return;
+      }
+      try {
+        const profile = await loadOrCreateUserProfile(user, chibiConfigRef.current);
+        setUserProfile(profile);
+        setChibiConfig(profile.chibiConfig);
+        setAuthError(null);
+      } catch (err) {
+        setAuthError(err instanceof Error ? err.message : 'Failed to load profile.');
+      } finally {
+        setAuthReady(true);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // Live Firestore Lobby subscription
+  useEffect(() => {
+    if (!activeLobbyCode || !isOnline) {
+      return;
+    }
+    const unsub = subscribeLobbySession(
+      activeLobbyCode,
+      (nextLobby) => setLobby(nextLobby),
+      (nextPlayers) => setLobbyPlayers(nextPlayers),
+      (nextEvents) => setLobbyEvents(nextEvents),
+      (err) => {
+        showToast(err.message);
+      },
+    );
+    return () => unsub();
+  }, [activeLobbyCode, isOnline, showToast]);
+
+  // Sync remote players & task beacons to HouseEngine (either active lobby OR solo challenge)
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+
+    if (lobby && userProfile) {
+      engine.syncMultiplayerState(
+        lobbyPlayers,
+        userProfile.uid,
+        lobby.mode,
+        lobby.status,
+        lobby.sabotage,
+      );
+      return;
+    }
+
+    if (soloChallenge) {
+      const soloPlayer: LobbyPlayerRecord = {
+        uid: 'solo_local',
+        displayName: chibiConfigRef.current.name,
+        photoURL: '',
+        chibiConfig: chibiConfigRef.current,
+        role: 'housemate',
+        alive: true,
+        caught: false,
+        ready: true,
+        x: telemetryRef.current.x,
+        y: telemetryRef.current.y,
+        z: telemetryRef.current.z,
+        yaw: telemetryRef.current.yaw,
+        crouching: telemetryRef.current.crouching,
+        posture: telemetryRef.current.posture,
+        roomId: telemetryRef.current.roomId,
+        violations: 0,
+        assignedTaskIds: soloChallenge.assignedTaskIds,
+        completedTaskIds: soloChallenge.completedTaskIds,
+        voteTargetUid: '',
+        lastKillAtMs: 0,
+      };
+      engine.syncMultiplayerState(
+        [soloPlayer],
+        'solo_local',
+        soloChallenge.mode,
+        soloChallenge.status,
+        'none',
+      );
+      return;
+    }
+
+    engine.syncMultiplayerState([], null, 'free_roam', 'waiting', 'none');
+  }, [lobby, lobbyPlayers, userProfile, soloChallenge]);
+
+  // Throttled position/yaw/posture transform publishing while in a multiplayer lobby
+  const lastPublishedRef = useRef<{
+    x: number;
+    z: number;
+    yaw: number;
+    posture: string;
+    roomId: string;
+    crouching: boolean;
+    atMs: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!activeLobbyCode || !firebaseUser || !isOnline || viewMode !== 'playing') return;
+    const id = window.setInterval(() => {
+      const uid = firebaseUser.uid;
+      const inLobby = lobbyPlayersRef.current.some((p) => p.uid === uid);
+      if (!inLobby) return;
+      const t = telemetryRef.current;
+      const prev = lastPublishedRef.current;
+      const now = Date.now();
+      if (prev) {
+        const dist = Math.hypot(t.x - prev.x, t.z - prev.z);
+        const yawDiff = Math.abs(Math.atan2(Math.sin(t.yaw - prev.yaw), Math.cos(t.yaw - prev.yaw)));
+        const stateChanged =
+          t.posture !== prev.posture || t.roomId !== prev.roomId || t.crouching !== prev.crouching;
+        if (!stateChanged && dist < 0.14 && yawDiff < 0.14 && now - prev.atMs < 2500) {
+          return;
+        }
+      }
+      lastPublishedRef.current = {
+        x: t.x,
+        z: t.z,
+        yaw: t.yaw,
+        posture: t.posture,
+        roomId: t.roomId,
+        crouching: t.crouching,
+        atMs: now,
+      };
+      void publishPlayerTransform(activeLobbyCode, uid, t).catch(() => {});
+    }, 220);
+    return () => window.clearInterval(id);
+  }, [activeLobbyCode, firebaseUser, isOnline, viewMode]);
+
+  // Host match lifecycle scheduler (countdown, sabotage auto-expiry, phase timeout, meeting tally)
+  const hostBusyRef = useRef(false);
+  useEffect(() => {
+    if (!lobby || !firebaseUser || lobby.hostUid !== firebaseUser.uid || !isOnline) return;
+    if (lobby.status === 'waiting' || lobby.status === 'ended') return;
+
+    const id = window.setInterval(() => {
+      if (hostBusyRef.current) return;
+      const curLobby = lobbyRef.current;
+      const curPlayers = lobbyPlayersRef.current;
+      if (!curLobby || curLobby.hostUid !== firebaseUser.uid) return;
+      const now = Date.now();
+
+      if (curLobby.status === 'countdown' && curLobby.countdownEndsAtMs > 0 && now >= curLobby.countdownEndsAtMs) {
+        hostBusyRef.current = true;
+        void transitionCountdownToPlaying(curLobby.code, curLobby.mode).finally(() => {
+          hostBusyRef.current = false;
+        });
+        return;
+      }
+
+      if (curLobby.status === 'playing') {
+        if (curLobby.sabotage !== 'none' && curLobby.sabotageEndsAtMs > 0 && now >= curLobby.sabotageEndsAtMs) {
+          hostBusyRef.current = true;
+          void triggerLobbySabotage(curLobby.code, 'Backup Power', 'none').finally(() => {
+            hostBusyRef.current = false;
+          });
+          return;
+        }
+        if (curLobby.phaseEndsAtMs > 0 && now >= curLobby.phaseEndsAtMs) {
+          const outcome = evaluateMatchOutcome(
+            curLobby.mode,
+            curPlayers,
+            curLobby.totalTasksGoal,
+            curLobby.tasksCompletedCount,
+            0,
+          );
+          if (outcome.ended) {
+            hostBusyRef.current = true;
+            void concludeLobbyMatch(curLobby.code, outcome.winner, outcome.winnerReason).finally(() => {
+              hostBusyRef.current = false;
+            });
+          }
+          return;
+        }
+      }
+
+      if (curLobby.status === 'meeting') {
+        const alivePlayers = curPlayers.filter((p) => p.alive);
+        const allVoted = alivePlayers.length > 0 && alivePlayers.every((p) => Boolean(p.voteTargetUid));
+        if (allVoted || (curLobby.phaseEndsAtMs > 0 && now >= curLobby.phaseEndsAtMs)) {
+          hostBusyRef.current = true;
+          void resolveEvictionMeeting(curLobby.code, curLobby, curPlayers).finally(() => {
+            hostBusyRef.current = false;
+          });
+        }
+      }
+    }, 450);
+
+    return () => window.clearInterval(id);
+  }, [lobby, firebaseUser, isOnline]);
+
+  // Career stats update when a multiplayer match concludes
+  const prevMatchStatusRef = useRef<string | null>(null);
+  useEffect(() => {
+    const status = lobby?.status ?? null;
+    const prev = prevMatchStatusRef.current;
+    prevMatchStatusRef.current = status;
+
+    if (prev !== 'ended' && status === 'ended' && lobby && userProfile) {
+      const localP = lobbyPlayers.find((p) => p.uid === userProfile.uid);
+      if (!localP) return;
+      const w = lobby.winner.toLowerCase();
+      const won =
+        (w === 'seeker' && localP.role === 'seeker') ||
+        (w === 'hiders' && localP.role === 'hider') ||
+        (w === 'impostor' && localP.role === 'impostor') ||
+        (w === 'housemates' && localP.role !== 'impostor');
+
+      const nextStats = {
+        ...userProfile.stats,
+        gamesPlayed: userProfile.stats.gamesPlayed + 1,
+        wins: userProfile.stats.wins + (won ? 1 : 0),
+        tasksCompleted: userProfile.stats.tasksCompleted + localP.completedTaskIds.length,
+        violations: userProfile.stats.violations + localP.violations,
+        seekerWins: userProfile.stats.seekerWins + (won && localP.role === 'seeker' ? 1 : 0),
+        impostorWins: userProfile.stats.impostorWins + (won && localP.role === 'impostor' ? 1 : 0),
+      };
+      const updatedProfile = { ...userProfile, stats: nextStats };
+      setUserProfile(updatedProfile);
+      void saveUserProfileChibi(
+        updatedProfile.uid,
+        updatedProfile.displayName,
+        updatedProfile.email,
+        updatedProfile.photoURL,
+        chibiConfigRef.current,
+        nextStats,
+      ).catch(() => {});
+    }
+  }, [lobby, lobbyPlayers, userProfile]);
+
+  // Solo Task Rush expiration watcher
+  useEffect(() => {
+    if (!soloChallenge || soloChallenge.status !== 'playing') return;
+    const id = window.setInterval(() => {
+      setSoloChallenge((prev) => {
+        if (!prev || prev.status !== 'playing') return prev;
+        if (Date.now() >= prev.endsAtMs) {
+          showToast(
+            `Time expired! Finished ${prev.completedTaskIds.length}/${prev.assignedTaskIds.length} Weekly Tasks.`,
+          );
+          return {
+            ...prev,
+            status: 'ended',
+            outcomeText: `Time's up! Completed ${prev.completedTaskIds.length}/${prev.assignedTaskIds.length} Weekly Tasks.`,
+          };
+        }
+        return prev;
+      });
+    }, 350);
+    return () => window.clearInterval(id);
+  }, [soloChallenge, showToast]);
+
+  // Enforce 2F Control Room restriction even if player steps out while console is open
+  useEffect(() => {
+    if ((activePanel === 'control_room' || activePanel === 'cctv') && !canUseControlRoom) {
+      setActivePanel('none');
+      showToast('Cameras & Controls locked — return to the 2F Control Room to access.');
+    }
+  }, [activePanel, canUseControlRoom, showToast]);
 
   const handleToggleRoomLight = useCallback((roomId: RoomId) => {
     setSystems((prev) => toggleRoomLight(prev, roomId));
@@ -210,19 +597,121 @@ export default function App() {
     [showToast],
   );
 
-  const handleOpenPanel = useCallback((panel: ActivePanel, cctvCameraId?: string) => {
-    if (panel === 'cctv' && cctvCameraId) {
-      setCctv((prev) => ({
-        ...prev,
-        activeCameraId: cctvCameraId,
-        layout: 'single',
-        panOffset: 0,
-        tiltOffset: 0,
-        zoom: 1.0,
-      }));
-    }
-    setActivePanel(panel);
-  }, []);
+  // Strict 2F Control Room Gate for opening 'control_room' or 'cctv'
+  const handleOpenPanel = useCallback(
+    (panel: ActivePanel, cctvCameraId?: string) => {
+      if (panel === 'control_room' || panel === 'cctv') {
+        const t = telemetryRef.current;
+        if (!canAccessControlRoomPanels(t.roomId, t.x, t.z)) {
+          showToast(
+            '2F Control Room Only — ride the Elevator up to 2F to access Cameras & Controls!',
+          );
+          return;
+        }
+      }
+      if (panel === 'cctv' && cctvCameraId) {
+        setCctv((prev) => ({
+          ...prev,
+          activeCameraId: cctvCameraId,
+          layout: 'single',
+          panOffset: 0,
+          tiltOffset: 0,
+          zoom: 1.0,
+        }));
+      }
+      setActivePanel(panel);
+    },
+    [showToast],
+  );
+
+  const handleGameAction = useCallback(
+    (kind: GameActionKind, targetId: string) => {
+      const curSolo = soloChallengeRef.current;
+      if (kind === 'task_station' && curSolo && curSolo.status === 'playing') {
+        const taskDef = HOUSE_TASKS.find((t) => t.id === targetId);
+        if (!taskDef || curSolo.completedTaskIds.includes(targetId)) return;
+        const nextCompleted = [...curSolo.completedTaskIds, targetId];
+        const allDone = nextCompleted.length >= curSolo.assignedTaskIds.length;
+        setSoloChallenge({
+          ...curSolo,
+          completedTaskIds: nextCompleted,
+          status: allDone ? 'ended' : 'playing',
+          outcomeText: allDone
+            ? `Ligtask Secured! Finished all ${curSolo.assignedTaskIds.length} Weekly Tasks!`
+            : '',
+        });
+        showToast(
+          allDone
+            ? 'Ligtask Secured! You completed every Weekly Task!'
+            : `Task Done: ${taskDef.title} (${nextCompleted.length}/${curSolo.assignedTaskIds.length})`,
+        );
+        return;
+      }
+
+      const curLobby = lobbyRef.current;
+      const curPlayers = lobbyPlayersRef.current;
+      const curProfile = userProfileRef.current;
+      if (!curLobby || !curProfile) return;
+      const localP = curPlayers.find((p) => p.uid === curProfile.uid);
+      if (!localP) return;
+
+      if (kind === 'task_station') {
+        const taskDef = HOUSE_TASKS.find((t) => t.id === targetId);
+        if (!taskDef) return;
+        showToast(`Completed Weekly Task: ${taskDef.title}`);
+        void completeLobbyTask(
+          curLobby.code,
+          localP,
+          targetId,
+          taskDef.title,
+          curLobby,
+          curPlayers,
+        );
+        return;
+      }
+
+      if (kind === 'tag_player' || kind === 'eliminate_player') {
+        const targetP = curPlayers.find((p) => p.uid === targetId);
+        if (!targetP) return;
+        showToast(
+          kind === 'tag_player'
+            ? `Tagged ${targetP.displayName}!`
+            : `Eliminated ${targetP.displayName}!`,
+        );
+        void performTagOrEliminate(curLobby.code, localP, targetP, curLobby, curPlayers);
+        return;
+      }
+
+      if (kind === 'report_body') {
+        const deadP = curPlayers.find((p) => p.uid === targetId);
+        const reason = deadP
+          ? `Reported eliminated Housemate ${deadP.displayName}`
+          : 'Reported eliminated Housemate';
+        void callLobbyEmergencyMeeting(curLobby.code, localP, reason);
+        return;
+      }
+
+      if (kind === 'meeting_bell') {
+        void callLobbyEmergencyMeeting(
+          curLobby.code,
+          localP,
+          'Called House Meeting from Living Area Table',
+        );
+        return;
+      }
+
+      if (kind === 'sabotage_fix') {
+        const t = telemetryRef.current;
+        if (!canAccessControlRoomPanels(t.roomId, t.x, t.z)) {
+          showToast('Must be inside 2F Control Room to restore house systems!');
+          return;
+        }
+        showToast('Restored all House systems from 2F Control Room!');
+        void triggerLobbySabotage(curLobby.code, localP.displayName, 'none');
+      }
+    },
+    [showToast],
+  );
 
   // Stable refs for callbacks passed once to HouseEngine
   const callbacksRef = useRef({
@@ -231,6 +720,7 @@ export default function App() {
     onOpenPanel: handleOpenPanel,
     onSystemAction: handleSystemAction,
     onToast: showToast,
+    onGameAction: handleGameAction,
   });
   callbacksRef.current = {
     onTelemetry: setTelemetry,
@@ -238,6 +728,7 @@ export default function App() {
     onOpenPanel: handleOpenPanel,
     onSystemAction: handleSystemAction,
     onToast: showToast,
+    onGameAction: handleGameAction,
   };
 
   // Mount Three.js engine once in isolated sibling container
@@ -254,13 +745,14 @@ export default function App() {
         onOpenPanel: (panel, camId) => callbacksRef.current.onOpenPanel(panel, camId),
         onSystemAction: (act) => callbacksRef.current.onSystemAction(act),
         onToast: (msg) => callbacksRef.current.onToast(msg),
+        onGameAction: (kind, targetId) => callbacksRef.current.onGameAction(kind, targetId),
       },
       loadSavedChibiConfig(),
       loadSavedCameraMode(),
     );
     engineRef.current = engine;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('autostart') === '1') {
+    if (params.get('autostart') === '1' || parseJoinCodeFromUrl(window.location.search)) {
       engine.setViewMode('playing');
     }
 
@@ -327,7 +819,7 @@ export default function App() {
     });
   }, []);
 
-  // Global keyboard shortcuts (Title start, L Control Room, C CCTV, M Blueprint, Esc/P Pause)
+  // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -360,20 +852,32 @@ export default function App() {
           setViewMode('paused');
         } else if (e.code === 'KeyT' && !e.repeat) {
           handleToggleCameraMode();
+        } else if (e.code === 'KeyG' && !e.repeat) {
+          setActivePanel((p) => (p === 'lobby' ? 'none' : 'lobby'));
+        } else if (e.code === 'KeyH' && !e.repeat) {
+          setActivePanel((p) => (p === 'handbook' ? 'none' : 'handbook'));
         } else if (e.code === 'KeyU' && !e.repeat) {
           setActivePanel((p) => (p === 'character' ? 'none' : 'character'));
-        } else if (e.code === 'KeyL') {
-          setActivePanel((p) => (p === 'control_room' ? 'none' : 'control_room'));
-        } else if (e.code === 'KeyC') {
-          setActivePanel((p) => (p === 'cctv' ? 'none' : 'cctv'));
-        } else if (e.code === 'KeyM') {
+        } else if (e.code === 'KeyL' && !e.repeat) {
+          if (activePanel === 'control_room') {
+            setActivePanel('none');
+          } else {
+            handleOpenPanel('control_room');
+          }
+        } else if (e.code === 'KeyC' && !e.repeat) {
+          if (activePanel === 'cctv') {
+            setActivePanel('none');
+          } else {
+            handleOpenPanel('cctv');
+          }
+        } else if (e.code === 'KeyM' && !e.repeat) {
           setActivePanel((p) => (p === 'blueprint' ? 'none' : 'blueprint'));
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [viewMode, activePanel, handleToggleCameraMode]);
+  }, [viewMode, activePanel, handleToggleCameraMode, handleOpenPanel]);
 
   const startInLiving = () => {
     document.body.dataset.state = 'playing';
@@ -389,14 +893,92 @@ export default function App() {
     engineRef.current?.triggerJump();
   }, []);
 
-  const startInControlRoom = () => {
-    document.body.dataset.state = 'playing';
-    setViewMode('playing');
-    setActivePanel('none');
-    engineRef.current?.teleportToRoom('control_room');
-    showToast('2F Control Room — use the Elevator behind you to go down to 1F Main House');
-  };
+  // Auth & Lobby action handlers
+  const handleSignInGoogle = useCallback(async () => {
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      await signInWithGoogleAccount();
+      showToast('Signed in with Google — Housemate profile synced!');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Google Sign-In failed.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [showToast]);
 
+  const handleSignOut = useCallback(async () => {
+    if (activeLobbyCode && firebaseUser) {
+      await leaveMultiplayerLobby(activeLobbyCode, firebaseUser.uid).catch(() => {});
+    }
+    await signOutGoogleAccount();
+    setActiveLobbyCode(null);
+    setLobby(null);
+    setLobbyPlayers([]);
+    setLobbyEvents([]);
+    showToast('Signed out');
+  }, [activeLobbyCode, firebaseUser, showToast]);
+
+  const handleSyncProfileChibi = useCallback(async () => {
+    if (!userProfile) return;
+    await saveUserProfileChibi(
+      userProfile.uid,
+      userProfile.displayName,
+      userProfile.email,
+      userProfile.photoURL,
+      chibiConfigRef.current,
+      userProfile.stats,
+    );
+    showToast('Customized Chibi saved to your Google Account!');
+  }, [userProfile, showToast]);
+
+  const handleCreateLobby = useCallback(
+    async (mode: GameModeId) => {
+      if (!firebaseUser) throw new Error('Sign in with Google first.');
+      setSoloChallenge(null);
+      const code = await createMultiplayerLobby(
+        firebaseUser,
+        chibiConfigRef.current,
+        telemetryRef.current,
+        mode,
+      );
+      setActiveLobbyCode(code);
+      showToast(`Created PBB House Room ${code}!`);
+    },
+    [firebaseUser, showToast],
+  );
+
+  const handleJoinLobby = useCallback(
+    async (rawCode: string) => {
+      if (!firebaseUser) throw new Error('Sign in with Google first.');
+      setSoloChallenge(null);
+      const code = await joinMultiplayerLobby(
+        rawCode,
+        firebaseUser,
+        chibiConfigRef.current,
+        telemetryRef.current,
+      );
+      setActiveLobbyCode(code);
+      showToast(`Joined Room ${code}!`);
+    },
+    [firebaseUser, showToast],
+  );
+
+  const handleLeaveLobby = useCallback(async () => {
+    if (activeLobbyCode && firebaseUser) {
+      await leaveMultiplayerLobby(activeLobbyCode, firebaseUser.uid).catch(() => {});
+    }
+    setActiveLobbyCode(null);
+    setLobby(null);
+    setLobbyPlayers([]);
+    setLobbyEvents([]);
+    showToast('Left multiplayer room');
+  }, [activeLobbyCode, firebaseUser, showToast]);
+
+  const localLobbyPlayer = userProfile
+    ? lobbyPlayers.find((p) => p.uid === userProfile.uid) ?? null
+    : null;
+  const currentViolations = localLobbyPlayer?.violations ?? userProfile?.stats.violations ?? 0;
   const litCount = ROOMS.filter((r) => systems.masterPower && systems.lights[r.id]?.on).length;
 
   return (
@@ -413,30 +995,127 @@ export default function App() {
       {viewMode === 'title' && (
         <TitleOverlay
           onStart={startInLiving}
-          onStartControlRoom={startInControlRoom}
+          onOpenMultiplayer={() => {
+            document.body.dataset.state = 'playing';
+            setViewMode('playing');
+            setActivePanel('lobby');
+          }}
+          onOpenHandbook={() => {
+            document.body.dataset.state = 'playing';
+            setViewMode('playing');
+            setActivePanel('handbook');
+          }}
           onCustomizeChibi={() => {
             document.body.dataset.state = 'playing';
             setViewMode('playing');
             setActivePanel('character');
           }}
+          activeLobbyCode={activeLobbyCode}
+          userDisplayName={userProfile?.displayName ?? null}
         />
       )}
 
       {viewMode === 'playing' && activePanel === 'none' && (
-        <HudOverlay
-          telemetry={telemetry}
-          systems={systems}
-          toastMessage={toastMessage}
-          onOpenPanel={(panel) => setActivePanel(panel)}
-          onToggleCameraMode={handleToggleCameraMode}
-          onToggleAudio={() =>
-            setSystems((prev) => ({ ...prev, ambientAudio: !prev.ambientAudio }))
-          }
-          onPause={() => setViewMode('paused')}
-          onInteractClick={() => engineRef.current?.triggerInteract()}
-          onStandUp={() => engineRef.current?.standUp()}
-          onVirtualMove={handleVirtualMove}
-          onJump={handleJump}
+        <>
+          <HudOverlay
+            telemetry={telemetry}
+            systems={systems}
+            toastMessage={toastMessage}
+            canUseControlRoom={canUseControlRoom}
+            isLoggedIn={Boolean(userProfile)}
+            lobbyCode={activeLobbyCode}
+            playerCount={lobbyPlayers.length}
+            currentViolations={currentViolations}
+            onOpenPanel={(panel) => handleOpenPanel(panel)}
+            onToggleCameraMode={handleToggleCameraMode}
+            onToggleAudio={() =>
+              setSystems((prev) => ({ ...prev, ambientAudio: !prev.ambientAudio }))
+            }
+            onPause={() => setViewMode('paused')}
+            onInteractClick={() => engineRef.current?.triggerInteract()}
+            onStandUp={() => engineRef.current?.standUp()}
+            onVirtualMove={handleVirtualMove}
+            onJump={handleJump}
+          />
+
+          <GameModeHud
+            lobby={lobby}
+            localPlayer={localLobbyPlayer}
+            soloChallenge={soloChallenge}
+            onTriggerSabotage={(kind: SabotageKind) => {
+              if (!lobby || !localLobbyPlayer) return;
+              void triggerLobbySabotage(lobby.code, localLobbyPlayer.displayName, kind);
+            }}
+            onStopSoloChallenge={() => setSoloChallenge(null)}
+            onRestartSoloChallenge={() => setSoloChallenge(buildSoloChallenge('task_rush'))}
+          />
+        </>
+      )}
+
+      {viewMode === 'playing' && activePanel === 'lobby' && (
+        <AccountLobbyModal
+          authReady={authReady}
+          isOnline={isOnline}
+          profile={userProfile}
+          authBusy={authBusy}
+          authError={authError}
+          lobby={lobby}
+          players={lobbyPlayers}
+          events={lobbyEvents}
+          initialJoinCode={initialJoinCode}
+          soloModeActive={soloChallenge?.mode ?? null}
+          onSignInGoogle={handleSignInGoogle}
+          onSignOut={handleSignOut}
+          onSyncProfileChibi={handleSyncProfileChibi}
+          onCreateLobby={handleCreateLobby}
+          onJoinLobby={handleJoinLobby}
+          onLeaveLobby={handleLeaveLobby}
+          onToggleReady={async () => {
+            if (!lobby || !localLobbyPlayer) return;
+            await setPlayerReady(lobby.code, localLobbyPlayer.uid, !localLobbyPlayer.ready);
+          }}
+          onChangeMode={async (mode) => {
+            if (!lobby) return;
+            await changeLobbyMode(lobby.code, mode);
+          }}
+          onStartMatch={async () => {
+            if (!lobby || !userProfile) return;
+            await startMultiplayerMatch(
+              lobby.code,
+              lobby.mode,
+              lobbyPlayers,
+              lobby.round,
+              userProfile.uid,
+              userProfile.displayName,
+            );
+          }}
+          onSendChat={async (text) => {
+            if (!lobby || !userProfile) return;
+            await sendLobbyEvent(
+              lobby.code,
+              userProfile.uid,
+              userProfile.displayName,
+              'chat',
+              `${userProfile.displayName}: ${text}`,
+            );
+          }}
+          onStartSoloChallenge={(mode) => {
+            if (mode === 'task_rush') {
+              setSoloChallenge(buildSoloChallenge('task_rush'));
+              showToast('Ligtask Budget Rush started — follow the gold room beacons!');
+            } else {
+              setSoloChallenge(null);
+              showToast('Free House Tour active');
+            }
+          }}
+          onClose={() => setActivePanel('none')}
+        />
+      )}
+
+      {viewMode === 'playing' && activePanel === 'handbook' && (
+        <HandbookModal
+          currentViolations={currentViolations}
+          onClose={() => setActivePanel('none')}
         />
       )}
 
@@ -456,6 +1135,12 @@ export default function App() {
         <ControlRoomModal
           systems={systems}
           currentRoomId={telemetry.roomId}
+          activeSabotage={lobby?.sabotage ?? 'none'}
+          onFixSabotage={() => {
+            if (!lobby || !localLobbyPlayer) return;
+            void triggerLobbySabotage(lobby.code, localLobbyPlayer.displayName, 'none');
+            showToast('House systems restored from 2F Control Room!');
+          }}
           onClose={() => setActivePanel('none')}
           onApplyPreset={(preset: LightingPresetId) => {
             setSystems((prev) => applyLightingPreset(prev, preset));
@@ -488,8 +1173,11 @@ export default function App() {
             showToast(open ? 'Opened all unlocked doors' : 'Closed all doors');
           }}
           onSystemAction={handleSystemAction}
-          onTeleportToRoom={(roomId) => engineRef.current?.teleportToRoom(roomId)}
-          onOpenCctv={() => setActivePanel('cctv')}
+          onTeleportToRoom={(roomId) => {
+            if (roomId !== 'control_room') setActivePanel('none');
+            engineRef.current?.teleportToRoom(roomId);
+          }}
+          onOpenCctv={() => handleOpenPanel('cctv')}
         />
       )}
 
@@ -499,8 +1187,11 @@ export default function App() {
           systems={systems}
           onUpdateCctv={setCctv}
           onToggleRoomLight={handleToggleRoomLight}
-          onTeleportToRoom={(roomId) => engineRef.current?.teleportToRoom(roomId)}
-          onOpenControlRoom={() => setActivePanel('control_room')}
+          onTeleportToRoom={(roomId) => {
+            if (roomId !== 'control_room') setActivePanel('none');
+            engineRef.current?.teleportToRoom(roomId);
+          }}
+          onOpenControlRoom={() => handleOpenPanel('control_room')}
           onClose={() => setActivePanel('none')}
         />
       )}
@@ -509,6 +1200,7 @@ export default function App() {
         <BlueprintOverlay
           telemetry={telemetry}
           systems={systems}
+          canUseControlRoom={canUseControlRoom}
           onClose={() => setActivePanel('none')}
           onTeleportToRoom={(roomId) => engineRef.current?.teleportToRoom(roomId)}
           onRideToControlRoom={() => {
@@ -531,6 +1223,34 @@ export default function App() {
           }}
           onToggleDoors={() => engineRef.current?.toggleElevator()}
           onClose={() => setActivePanel('none')}
+        />
+      )}
+
+      {/* Active Multiplayer Confession Eviction Meeting Modal */}
+      {viewMode === 'playing' && lobby?.status === 'meeting' && userProfile && (
+        <VotingMeetingModal
+          lobby={lobby}
+          players={lobbyPlayers}
+          localUid={userProfile.uid}
+          onCastVote={async (targetUid) => {
+            await submitEvictionVote(lobby.code, userProfile.uid, targetUid);
+          }}
+          onResolveMeeting={async () => {
+            await resolveEvictionMeeting(lobby.code, lobby, lobbyPlayers);
+          }}
+        />
+      )}
+
+      {/* Match Outcome Modal */}
+      {viewMode === 'playing' && lobby?.status === 'ended' && activePanel === 'none' && (
+        <MatchOutcomeModal
+          lobby={lobby}
+          isHost={Boolean(userProfile && lobby.hostUid === userProfile.uid)}
+          onPlayAgain={() => {
+            void resetLobbyToWaiting(lobby.code, lobby.round + 1);
+            setActivePanel('lobby');
+          }}
+          onOpenLobby={() => setActivePanel('lobby')}
         />
       )}
 

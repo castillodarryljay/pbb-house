@@ -1,0 +1,791 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import { signInWithPopup, signOut, type User } from 'firebase/auth';
+import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
+import { sanitizeChibiConfig } from '../engine/chibiConfig';
+import {
+  GAME_MODES,
+  assignMatchRolesAndTasks,
+  createDefaultStats,
+  evaluateMatchOutcome,
+  generatePairingCode,
+  normalizePairingCode,
+  tallyEvictionVotes,
+  type GameModeId,
+  type LobbyEventRecord,
+  type LobbyPlayerRecord,
+  type LobbyRecord,
+  type PlayerStats,
+  type SabotageKind,
+  type UserProfileRecord,
+} from '../engine/gameModes';
+import type { ChibiCharacterConfig, PlayerTelemetry } from '../engine/types';
+
+function clampStr(value: string, maxLen: number, fallback = ''): string {
+  const trimmed = (value || fallback).trim();
+  return trimmed.slice(0, maxLen);
+}
+
+function sanitizeStats(raw: unknown): PlayerStats {
+  const def = createDefaultStats();
+  if (!raw || typeof raw !== 'object') return def;
+  const s = raw as Partial<PlayerStats>;
+  const safeNum = (v: unknown) =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(999999, Math.round(v)) : 0;
+  return {
+    gamesPlayed: safeNum(s.gamesPlayed),
+    wins: safeNum(s.wins),
+    tasksCompleted: safeNum(s.tasksCompleted),
+    violations: safeNum(s.violations),
+    seekerWins: safeNum(s.seekerWins),
+    impostorWins: safeNum(s.impostorWins),
+  };
+}
+
+export async function signInWithGoogleAccount(): Promise<User> {
+  const result = await signInWithPopup(auth, googleProvider);
+  return result.user;
+}
+
+export async function signOutGoogleAccount(): Promise<void> {
+  await signOut(auth);
+}
+
+export async function loadOrCreateUserProfile(
+  user: User,
+  localChibi: ChibiCharacterConfig,
+): Promise<UserProfileRecord> {
+  const path = `users/${user.uid}`;
+  const ref = doc(db, 'users', user.uid);
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      const data = snap.data() as Partial<UserProfileRecord>;
+      return {
+        uid: user.uid,
+        displayName: clampStr(data.displayName || user.displayName || 'Housemate', 50, 'Housemate'),
+        email: clampStr(data.email || user.email || '', 120),
+        photoURL: clampStr(data.photoURL || user.photoURL || '', 500),
+        chibiConfig: sanitizeChibiConfig(data.chibiConfig ?? localChibi),
+        stats: sanitizeStats(data.stats),
+      };
+    }
+
+    const profile: UserProfileRecord = {
+      uid: user.uid,
+      displayName: clampStr(user.displayName || localChibi.name || 'Housemate', 50, 'Housemate'),
+      email: clampStr(user.email || '', 120),
+      photoURL: clampStr(user.photoURL || '', 500),
+      chibiConfig: sanitizeChibiConfig({
+        ...localChibi,
+        name: clampStr(user.displayName?.split(' ')[0] || localChibi.name, 18, 'Housemate'),
+      }),
+      stats: createDefaultStats(),
+    };
+    await setDoc(ref, {
+      ...profile,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return profile;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function saveUserProfileChibi(
+  uid: string,
+  displayName: string,
+  email: string,
+  photoURL: string,
+  chibiConfig: ChibiCharacterConfig,
+  stats: PlayerStats,
+): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      displayName: clampStr(displayName, 50, 'Housemate'),
+      email: clampStr(email, 120),
+      photoURL: clampStr(photoURL, 500),
+      chibiConfig: sanitizeChibiConfig(chibiConfig),
+      stats: sanitizeStats(stats),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+function buildInitialPlayerDoc(
+  user: User,
+  chibiConfig: ChibiCharacterConfig,
+  telemetry: PlayerTelemetry,
+): LobbyPlayerRecord {
+  const name = clampStr(user.displayName || chibiConfig.name || 'Housemate', 50, 'Housemate');
+  return {
+    uid: user.uid,
+    displayName: name,
+    photoURL: clampStr(user.photoURL || '', 500),
+    chibiConfig: sanitizeChibiConfig(chibiConfig),
+    role: 'housemate',
+    alive: true,
+    caught: false,
+    ready: false,
+    x: Number(telemetry.x.toFixed(2)),
+    y: Number(telemetry.y.toFixed(2)),
+    z: Number(telemetry.z.toFixed(2)),
+    yaw: Number(telemetry.yaw.toFixed(3)),
+    crouching: telemetry.crouching,
+    posture: telemetry.posture,
+    roomId: telemetry.roomId,
+    violations: 0,
+    assignedTaskIds: [],
+    completedTaskIds: [],
+    voteTargetUid: '',
+    lastKillAtMs: 0,
+  };
+}
+
+export async function createMultiplayerLobby(
+  user: User,
+  chibiConfig: ChibiCharacterConfig,
+  telemetry: PlayerTelemetry,
+  mode: GameModeId,
+): Promise<string> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = generatePairingCode();
+    const lobbyRef = doc(db, 'lobbies', code);
+    try {
+      const existingSnap = await getDoc(lobbyRef);
+      if (existingSnap.exists()) continue;
+
+      const hostName = clampStr(user.displayName || chibiConfig.name || 'Host', 50, 'Housemate');
+      const lobbyPayload: LobbyRecord = {
+        code,
+        hostUid: user.uid,
+        hostName,
+        mode,
+        status: 'waiting',
+        round: 1,
+        maxPlayers: 12,
+        phaseEndsAtMs: 0,
+        countdownEndsAtMs: 0,
+        winner: '',
+        winnerReason: '',
+        sabotage: 'none',
+        sabotageEndsAtMs: 0,
+        meetingCallerUid: '',
+        meetingCallerName: '',
+        meetingReason: '',
+        totalTasksGoal: 0,
+        tasksCompletedCount: 0,
+        announcement: `Welcome to Bahay ni Kuya! Room ${code} is open.`,
+      };
+
+      await setDoc(lobbyRef, {
+        ...lobbyPayload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      const playerDoc = buildInitialPlayerDoc(user, chibiConfig, telemetry);
+      playerDoc.ready = true;
+      await setDoc(doc(db, 'lobbies', code, 'players', user.uid), {
+        ...playerDoc,
+        updatedAt: serverTimestamp(),
+      });
+
+      const eventId = `evt_${Date.now()}`;
+      await setDoc(doc(db, 'lobbies', code, 'events', eventId), {
+        id: eventId,
+        senderUid: user.uid,
+        senderName: hostName,
+        type: 'kuya',
+        text: `Kuya opened Room ${code} (${GAME_MODES[mode].name}). Share the Pairing Code or QR!`,
+        createdAt: serverTimestamp(),
+      });
+
+      return code;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `lobbies/${code}`);
+    }
+  }
+  throw new Error('Could not allocate a unique pairing code. Please try again.');
+}
+
+export async function joinMultiplayerLobby(
+  rawCode: string,
+  user: User,
+  chibiConfig: ChibiCharacterConfig,
+  telemetry: PlayerTelemetry,
+): Promise<string> {
+  const code = normalizePairingCode(rawCode);
+  if (code.length !== 6) {
+    throw new Error('Enter a valid 6-character Pairing Code.');
+  }
+  const lobbyRef = doc(db, 'lobbies', code);
+  try {
+    const snap = await getDoc(lobbyRef);
+    if (!snap.exists()) {
+      throw new Error(`No active PBB House room found for code "${code}".`);
+    }
+    const playerDoc = buildInitialPlayerDoc(user, chibiConfig, telemetry);
+    await setDoc(doc(db, 'lobbies', code, 'players', user.uid), {
+      ...playerDoc,
+      updatedAt: serverTimestamp(),
+    });
+
+    const eventId = `evt_${Date.now()}_${user.uid.slice(0, 6)}`;
+    await setDoc(doc(db, 'lobbies', code, 'events', eventId), {
+      id: eventId,
+      senderUid: user.uid,
+      senderName: playerDoc.displayName,
+      type: 'kuya',
+      text: `${playerDoc.displayName} entered Bahay ni Kuya!`,
+      createdAt: serverTimestamp(),
+    });
+
+    return code;
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('No active PBB House room')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, `lobbies/${code}/players/${user.uid}`);
+  }
+}
+
+export async function leaveMultiplayerLobby(code: string, uid: string): Promise<void> {
+  const cleanCode = normalizePairingCode(code);
+  try {
+    await deleteDoc(doc(db, 'lobbies', cleanCode, 'players', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `lobbies/${cleanCode}/players/${uid}`);
+  }
+}
+
+export function subscribeLobbySession(
+  rawCode: string,
+  onLobby: (lobby: LobbyRecord | null) => void,
+  onPlayers: (players: LobbyPlayerRecord[]) => void,
+  onEvents: (events: LobbyEventRecord[]) => void,
+  onError: (err: Error) => void,
+): Unsubscribe {
+  const code = normalizePairingCode(rawCode);
+  const unsubLobby = onSnapshot(
+    doc(db, 'lobbies', code),
+    (snap) => {
+      onLobby(snap.exists() ? (snap.data() as LobbyRecord) : null);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, `lobbies/${code}`);
+      } catch (e) {
+        onError(e as Error);
+      }
+    },
+  );
+
+  const playersQuery = query(collection(db, 'lobbies', code, 'players'), limit(12));
+  const unsubPlayers = onSnapshot(
+    playersQuery,
+    (snap) => {
+      const list: LobbyPlayerRecord[] = [];
+      snap.forEach((d) => list.push(d.data() as LobbyPlayerRecord));
+      onPlayers(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, `lobbies/${code}/players`);
+      } catch (e) {
+        onError(e as Error);
+      }
+    },
+  );
+
+  const eventsQuery = query(
+    collection(db, 'lobbies', code, 'events'),
+    orderBy('createdAt', 'desc'),
+    limit(20),
+  );
+  const unsubEvents = onSnapshot(
+    eventsQuery,
+    (snap) => {
+      const list: LobbyEventRecord[] = [];
+      snap.forEach((d) => list.push(d.data() as LobbyEventRecord));
+      onEvents(list.reverse());
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, `lobbies/${code}/events`);
+      } catch (e) {
+        onError(e as Error);
+      }
+    },
+  );
+
+  return () => {
+    unsubLobby();
+    unsubPlayers();
+    unsubEvents();
+  };
+}
+
+export async function publishPlayerTransform(
+  code: string,
+  uid: string,
+  telemetry: PlayerTelemetry,
+  chibiConfig?: ChibiCharacterConfig,
+): Promise<void> {
+  const path = `lobbies/${code}/players/${uid}`;
+  const payload: Record<string, unknown> = {
+    x: Number(Math.max(-39, Math.min(59, telemetry.x)).toFixed(2)),
+    y: Number(Math.max(-4, Math.min(19, telemetry.y)).toFixed(2)),
+    z: Number(Math.max(-39, Math.min(39, telemetry.z)).toFixed(2)),
+    yaw: Number(telemetry.yaw.toFixed(3)),
+    crouching: telemetry.crouching,
+    posture: telemetry.posture,
+    roomId: clampStr(telemetry.roomId, 32, 'living'),
+    updatedAt: serverTimestamp(),
+  };
+  if (chibiConfig) {
+    payload.chibiConfig = sanitizeChibiConfig(chibiConfig);
+  }
+  try {
+    await updateDoc(doc(db, 'lobbies', code, 'players', uid), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function setPlayerReady(code: string, uid: string, ready: boolean): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'lobbies', code, 'players', uid), {
+      ready,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `lobbies/${code}/players/${uid}`);
+  }
+}
+
+export async function changeLobbyMode(code: string, mode: GameModeId): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'lobbies', code), {
+      mode,
+      announcement: `Host selected ${GAME_MODES[mode].name}.`,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `lobbies/${code}`);
+  }
+}
+
+export async function sendLobbyEvent(
+  code: string,
+  senderUid: string,
+  senderName: string,
+  type: LobbyEventRecord['type'],
+  text: string,
+): Promise<void> {
+  const id = `evt_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+  const path = `lobbies/${code}/events/${id}`;
+  try {
+    await setDoc(doc(db, 'lobbies', code, 'events', id), {
+      id,
+      senderUid,
+      senderName: clampStr(senderName, 50, 'Housemate'),
+      type,
+      text: clampStr(text, 220, '...'),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function startMultiplayerMatch(
+  code: string,
+  mode: GameModeId,
+  players: LobbyPlayerRecord[],
+  currentRound: number,
+  hostUid: string,
+  hostName: string,
+): Promise<void> {
+  const meta = GAME_MODES[mode];
+  const uids = players.map((p) => p.uid);
+  const assignment = assignMatchRolesAndTasks(uids, mode);
+  const nowMs = Date.now();
+  const countdownEndsAtMs = nowMs + meta.countdownSeconds * 1000;
+  const phaseEndsAtMs =
+    meta.durationSeconds > 0 ? countdownEndsAtMs + meta.durationSeconds * 1000 : 0;
+
+  try {
+    const batch = writeBatch(db);
+    for (const p of players) {
+      batch.update(doc(db, 'lobbies', code, 'players', p.uid), {
+        role: assignment.rolesByUid[p.uid] ?? 'housemate',
+        alive: true,
+        caught: false,
+        violations: 0,
+        assignedTaskIds: assignment.tasksByUid[p.uid] ?? [],
+        completedTaskIds: [],
+        voteTargetUid: '',
+        lastKillAtMs: 0,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    batch.update(doc(db, 'lobbies', code), {
+      mode,
+      status: mode === 'free_roam' ? 'playing' : 'countdown',
+      round: currentRound,
+      countdownEndsAtMs,
+      phaseEndsAtMs,
+      winner: '',
+      winnerReason: '',
+      sabotage: 'none',
+      sabotageEndsAtMs: 0,
+      meetingCallerUid: '',
+      meetingCallerName: '',
+      meetingReason: '',
+      totalTasksGoal: assignment.totalTasksGoal,
+      tasksCompletedCount: 0,
+      announcement:
+        mode === 'hide_and_seek'
+          ? `Hide & Seek begins! Hiders have ${meta.countdownSeconds}s to hide across Bahay ni Kuya!`
+          : mode === 'impostor'
+            ? 'Secret Housemate round starting! Complete Weekly Tasks and watch for suspicious moves.'
+            : mode === 'task_rush'
+              ? 'Ligtask Rush starting! Finish all Weekly Tasks before time expires!'
+              : 'Free Roam Tour live inside Bahay ni Kuya!',
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+    await sendLobbyEvent(
+      code,
+      hostUid,
+      hostName,
+      'kuya',
+      `Kuya started Round ${currentRound}: ${meta.name}!`,
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `lobbies/${code}`);
+  }
+}
+
+export async function transitionCountdownToPlaying(code: string, mode: GameModeId): Promise<void> {
+  const meta = GAME_MODES[mode];
+  const nowMs = Date.now();
+  try {
+    await updateDoc(doc(db, 'lobbies', code), {
+      status: 'playing',
+      phaseEndsAtMs: meta.durationSeconds > 0 ? nowMs + meta.durationSeconds * 1000 : 0,
+      announcement:
+        mode === 'hide_and_seek'
+          ? 'Countdown over — Seeker is released! Stay hidden!'
+          : `${meta.name} is now LIVE!`,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `lobbies/${code}`);
+  }
+}
+
+export async function completeLobbyTask(
+  code: string,
+  player: LobbyPlayerRecord,
+  taskId: string,
+  taskTitle: string,
+  lobby: LobbyRecord,
+  allPlayers: LobbyPlayerRecord[],
+): Promise<void> {
+  if (player.completedTaskIds.includes(taskId)) return;
+  const nextCompleted = [...player.completedTaskIds, taskId].slice(0, 12);
+  try {
+    await updateDoc(doc(db, 'lobbies', code, 'players', player.uid), {
+      completedTaskIds: nextCompleted,
+      updatedAt: serverTimestamp(),
+    });
+
+    const isCrew = player.role !== 'impostor';
+    const nextTotal = isCrew ? lobby.tasksCompletedCount + 1 : lobby.tasksCompletedCount;
+    const remainingMs = lobby.phaseEndsAtMs > 0 ? lobby.phaseEndsAtMs - Date.now() : 999999;
+    const outcome = evaluateMatchOutcome(
+      lobby.mode,
+      allPlayers,
+      lobby.totalTasksGoal,
+      nextTotal,
+      remainingMs,
+    );
+
+    await updateDoc(doc(db, 'lobbies', code), {
+      tasksCompletedCount: nextTotal,
+      ...(outcome.ended
+        ? { status: 'ended', winner: outcome.winner, winnerReason: outcome.winnerReason }
+        : {}),
+      announcement: `${player.displayName} finished "${taskTitle}"!`,
+      updatedAt: serverTimestamp(),
+    });
+
+    await sendLobbyEvent(
+      code,
+      player.uid,
+      player.displayName,
+      'task',
+      `${player.displayName} completed Weekly Task: ${taskTitle}`,
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `lobbies/${code}`);
+  }
+}
+
+export async function performTagOrEliminate(
+  code: string,
+  actor: LobbyPlayerRecord,
+  target: LobbyPlayerRecord,
+  lobby: LobbyRecord,
+  allPlayers: LobbyPlayerRecord[],
+): Promise<void> {
+  const isHideSeek = lobby.mode === 'hide_and_seek';
+  try {
+    await updateDoc(doc(db, 'lobbies', code, 'players', target.uid), {
+      alive: false,
+      caught: isHideSeek ? true : target.caught,
+      updatedAt: serverTimestamp(),
+    });
+
+    await updateDoc(doc(db, 'lobbies', code, 'players', actor.uid), {
+      lastKillAtMs: Date.now(),
+      updatedAt: serverTimestamp(),
+    });
+
+    const updatedPlayers = allPlayers.map((p) =>
+      p.uid === target.uid ? { ...p, alive: false, caught: isHideSeek ? true : p.caught } : p,
+    );
+    const remainingMs = lobby.phaseEndsAtMs > 0 ? lobby.phaseEndsAtMs - Date.now() : 999999;
+    const outcome = evaluateMatchOutcome(
+      lobby.mode,
+      updatedPlayers,
+      lobby.totalTasksGoal,
+      lobby.tasksCompletedCount,
+      remainingMs,
+    );
+
+    if (outcome.ended) {
+      await updateDoc(doc(db, 'lobbies', code), {
+        status: 'ended',
+        winner: outcome.winner,
+        winnerReason: outcome.winnerReason,
+        announcement: outcome.winnerReason,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await sendLobbyEvent(
+      code,
+      actor.uid,
+      actor.displayName,
+      isHideSeek ? 'tag' : 'eliminate',
+      isHideSeek
+        ? `${actor.displayName} tagged ${target.displayName}!`
+        : `${target.displayName} was eliminated inside Bahay ni Kuya!`,
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `lobbies/${code}/players/${target.uid}`);
+  }
+}
+
+export async function triggerLobbySabotage(
+  code: string,
+  actorName: string,
+  kind: SabotageKind,
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'lobbies', code), {
+      sabotage: kind,
+      sabotageEndsAtMs: kind === 'none' ? 0 : Date.now() + 22000,
+      announcement:
+        kind === 'lights_out'
+          ? 'SABOTAGE: House power cut! Fix at 2F Control Room or wait for backup power!'
+          : kind === 'lockdown'
+            ? 'SABOTAGE: Emergency Lockdown triggered! Doors sealed for 22s!'
+            : `${actorName} restored house systems from the 2F Control Room!`,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `lobbies/${code}`);
+  }
+}
+
+export async function callLobbyEmergencyMeeting(
+  code: string,
+  caller: LobbyPlayerRecord,
+  reason: string,
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'lobbies', code), {
+      status: 'meeting',
+      phaseEndsAtMs: Date.now() + 45000,
+      meetingCallerUid: caller.uid,
+      meetingCallerName: clampStr(caller.displayName, 50, 'Housemate'),
+      meetingReason: clampStr(reason, 160, 'Emergency House Meeting'),
+      announcement: `${caller.displayName} called a House Eviction Meeting!`,
+      updatedAt: serverTimestamp(),
+    });
+    await sendLobbyEvent(
+      code,
+      caller.uid,
+      caller.displayName,
+      'meeting',
+      `${caller.displayName} called a Confession Eviction Vote: ${reason}`,
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `lobbies/${code}`);
+  }
+}
+
+export async function submitEvictionVote(
+  code: string,
+  voterUid: string,
+  targetUid: string,
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'lobbies', code, 'players', voterUid), {
+      voteTargetUid: clampStr(targetUid, 128, 'SKIP'),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `lobbies/${code}/players/${voterUid}`);
+  }
+}
+
+export async function resolveEvictionMeeting(
+  code: string,
+  lobby: LobbyRecord,
+  players: LobbyPlayerRecord[],
+): Promise<void> {
+  const tally = tallyEvictionVotes(players);
+  const evictedPlayer = tally.evictedUid
+    ? players.find((p) => p.uid === tally.evictedUid) ?? null
+    : null;
+
+  try {
+    const batch = writeBatch(db);
+    for (const p of players) {
+      batch.update(doc(db, 'lobbies', code, 'players', p.uid), {
+        voteTargetUid: '',
+        ...(evictedPlayer && p.uid === evictedPlayer.uid ? { alive: false } : {}),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const updatedPlayers = players.map((p) =>
+      evictedPlayer && p.uid === evictedPlayer.uid ? { ...p, alive: false } : p,
+    );
+    const outcome = evaluateMatchOutcome(
+      lobby.mode,
+      updatedPlayers,
+      lobby.totalTasksGoal,
+      lobby.tasksCompletedCount,
+      180000,
+    );
+
+    const summary = evictedPlayer
+      ? `${evictedPlayer.displayName} was EVICTED from Bahay ni Kuya! (${
+          evictedPlayer.role === 'impostor' ? 'Was an Impostor!' : 'Was an innocent Housemate.'
+        })`
+      : 'No Housemate was evicted (Tie or Skipped).';
+
+    batch.update(doc(db, 'lobbies', code), {
+      status: outcome.ended ? 'ended' : 'playing',
+      phaseEndsAtMs: outcome.ended ? 0 : Date.now() + 180000,
+      winner: outcome.ended ? outcome.winner : '',
+      winnerReason: outcome.ended ? outcome.winnerReason : '',
+      meetingCallerUid: '',
+      meetingCallerName: '',
+      meetingReason: '',
+      announcement: outcome.ended ? outcome.winnerReason : summary,
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+    await sendLobbyEvent(code, lobby.hostUid, 'Kuya', 'kuya', summary);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `lobbies/${code}`);
+  }
+}
+
+export async function resetLobbyToWaiting(code: string, nextRound: number): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'lobbies', code), {
+      status: 'waiting',
+      round: nextRound,
+      winner: '',
+      winnerReason: '',
+      sabotage: 'none',
+      sabotageEndsAtMs: 0,
+      phaseEndsAtMs: 0,
+      countdownEndsAtMs: 0,
+      announcement: `Ready for Round ${nextRound}! Choose mode or press Start Match.`,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `lobbies/${code}`);
+  }
+}
+
+export async function concludeLobbyMatch(
+  code: string,
+  winner: string,
+  winnerReason: string,
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'lobbies', code), {
+      status: 'ended',
+      winner,
+      winnerReason,
+      announcement: winnerReason,
+      updatedAt: serverTimestamp(),
+    });
+    await sendLobbyEvent(code, 'kuya', 'Kuya', 'kuya', winnerReason);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `lobbies/${code}`);
+  }
+}
+
+export async function recordViolationInLobby(
+  code: string,
+  player: LobbyPlayerRecord,
+  reason: string,
+): Promise<void> {
+  const nextViolations = Math.min(99, player.violations + 1);
+  try {
+    await updateDoc(doc(db, 'lobbies', code, 'players', player.uid), {
+      violations: nextViolations,
+      updatedAt: serverTimestamp(),
+    });
+    await sendLobbyEvent(
+      code,
+      player.uid,
+      player.displayName,
+      'violation',
+      `Book of Infractions: ${player.displayName} logged a violation (${reason}) — Total: ${nextViolations}`,
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `lobbies/${code}/players/${player.uid}`);
+  }
+}

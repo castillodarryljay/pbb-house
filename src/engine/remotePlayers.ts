@@ -1,0 +1,519 @@
+import * as THREE from 'three';
+import { ChibiCharacterRig } from './chibiCharacter';
+import {
+  CONFESSION_SUMMON_POS,
+  EMERGENCY_BUTTON_POS,
+  HOUSE_TASKS,
+  type GameModeId,
+  type LobbyPlayerRecord,
+  type LobbyStatus,
+  type PlayerRole,
+  type SabotageKind,
+} from './gameModes';
+import type { ChibiCharacterConfig, InteractPrompt, RoomId } from './types';
+
+interface RemoteActorEntry {
+  uid: string;
+  rig: ChibiCharacterRig;
+  nameSprite: THREE.Sprite;
+  nameTex: THREE.CanvasTexture;
+  nameMat: THREE.SpriteMaterial;
+  downMarker: THREE.Mesh;
+  labelSig: string;
+  chibiSig: string;
+  targetX: number;
+  targetY: number;
+  targetZ: number;
+  targetYaw: number;
+  currentX: number;
+  currentY: number;
+  currentZ: number;
+  currentYaw: number;
+  data: LobbyPlayerRecord;
+}
+
+interface TaskBeaconEntry {
+  taskId: string;
+  mesh: THREE.Mesh;
+  ring: THREE.Mesh;
+  x: number;
+  y: number;
+  z: number;
+}
+
+function dampAngle(current: number, target: number, lambda: number, dt: number): number {
+  const diff = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+  return current + diff * (1 - Math.exp(-lambda * dt));
+}
+
+function paintNameplateTexture(
+  canvas: HTMLCanvasElement,
+  name: string,
+  badge: string,
+  badgeColor: string,
+) {
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.fillStyle = 'rgba(10, 16, 28, 0.86)';
+  ctx.beginPath();
+  ctx.roundRect(12, 10, canvas.width - 24, canvas.height - 20, 14);
+  ctx.fill();
+
+  ctx.strokeStyle = badgeColor;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (badge) {
+    ctx.font = '700 20px "JetBrains Mono", monospace';
+    ctx.fillStyle = badgeColor;
+    ctx.fillText(badge, canvas.width / 2, 30);
+
+    ctx.font = '600 26px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(name.slice(0, 18), canvas.width / 2, 62);
+  } else {
+    ctx.font = '600 28px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(name.slice(0, 18), canvas.width / 2, 48);
+  }
+}
+
+export class RemotePlayersManager {
+  public readonly root = new THREE.Group();
+  private actors = new Map<string, RemoteActorEntry>();
+  private taskBeacons = new Map<string, TaskBeaconEntry>();
+  private meetingBellMesh: THREE.Mesh;
+  private beaconGeo: THREE.OctahedronGeometry;
+  private beaconRingGeo: THREE.TorusGeometry;
+  private downMarkerGeo: THREE.CylinderGeometry;
+
+  private activeMode: GameModeId = 'free_roam';
+  private activeStatus: LobbyStatus = 'waiting';
+  private localRole: PlayerRole = 'housemate';
+
+  constructor() {
+    this.root.name = 'multiplayer_actors_and_beacons';
+    this.beaconGeo = new THREE.OctahedronGeometry(0.18, 0);
+    this.beaconRingGeo = new THREE.TorusGeometry(0.32, 0.025, 8, 24);
+    this.downMarkerGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.08, 18);
+
+    const bellMat = new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      emissive: 0xef4444,
+      emissiveIntensity: 1.4,
+      roughness: 0.25,
+      metalness: 0.4,
+    });
+    this.meetingBellMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.14, 14), bellMat);
+    this.meetingBellMesh.position.set(
+      EMERGENCY_BUTTON_POS.x,
+      EMERGENCY_BUTTON_POS.y,
+      EMERGENCY_BUTTON_POS.z,
+    );
+    this.meetingBellMesh.visible = false;
+    this.root.add(this.meetingBellMesh);
+  }
+
+  private getBadgeForActor(
+    actor: LobbyPlayerRecord,
+    mode: GameModeId,
+    status: LobbyStatus,
+    localRole: PlayerRole,
+  ): { badge: string; color: string } {
+    if (!actor.alive) {
+      return actor.caught
+        ? { badge: 'TAGGED', color: '#facc15' }
+        : { badge: 'EVICTED', color: '#ef4444' };
+    }
+    if (mode === 'hide_and_seek' && status !== 'waiting') {
+      if (actor.role === 'seeker') return { badge: 'SEEKER', color: '#ef4444' };
+      return { badge: 'HIDER', color: '#38bdf8' };
+    }
+    if (mode === 'impostor' && status !== 'waiting') {
+      // Only fellow Impostors see the Impostor tag!
+      if (localRole === 'impostor' && actor.role === 'impostor') {
+        return { badge: 'IMPOSTOR', color: '#ef4444' };
+      }
+      return { badge: 'HOUSEMATE', color: '#38bdf8' };
+    }
+    if (actor.ready && status === 'waiting') {
+      return { badge: 'READY', color: '#22c55e' };
+    }
+    return { badge: '', color: '#38bdf8' };
+  }
+
+  public syncFromLobby(
+    players: LobbyPlayerRecord[],
+    localUid: string | null,
+    mode: GameModeId,
+    status: LobbyStatus,
+    localRole: PlayerRole,
+  ) {
+    this.activeMode = mode;
+    this.activeStatus = status;
+    this.localRole = localRole;
+
+    const seen = new Set<string>();
+    for (const p of players) {
+      if (p.uid === localUid) continue;
+      seen.add(p.uid);
+
+      let entry = this.actors.get(p.uid);
+      const chibiSig = JSON.stringify(p.chibiConfig);
+      const { badge, color } = this.getBadgeForActor(p, mode, status, localRole);
+      const labelSig = `${p.displayName}|${badge}|${color}`;
+
+      if (!entry) {
+        const rig = new ChibiCharacterRig(p.chibiConfig as ChibiCharacterConfig);
+        rig.root.position.set(p.x, p.y, p.z);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = 360;
+        canvas.height = 96;
+        paintNameplateTexture(canvas, p.displayName, badge, color);
+        const nameTex = new THREE.CanvasTexture(canvas);
+        nameTex.colorSpace = THREE.SRGBColorSpace;
+        const nameMat = new THREE.SpriteMaterial({
+          map: nameTex,
+          transparent: true,
+          depthTest: true,
+          depthWrite: false,
+        });
+        const nameSprite = new THREE.Sprite(nameMat);
+        nameSprite.scale.set(1.18, 0.32, 1);
+        nameSprite.position.set(0, (p.chibiConfig?.heightMeters ?? 1.56) + 0.34, 0);
+        rig.root.add(nameSprite);
+
+        const downMat = new THREE.MeshStandardMaterial({
+          color: 0xef4444,
+          emissive: 0xef4444,
+          emissiveIntensity: 1.2,
+          roughness: 0.4,
+        });
+        const downMarker = new THREE.Mesh(this.downMarkerGeo, downMat);
+        downMarker.position.set(p.x, 0.05, p.z);
+        downMarker.visible = false;
+        this.root.add(rig.root, downMarker);
+
+        entry = {
+          uid: p.uid,
+          rig,
+          nameSprite,
+          nameTex,
+          nameMat,
+          downMarker,
+          labelSig,
+          chibiSig,
+          targetX: p.x,
+          targetY: p.y,
+          targetZ: p.z,
+          targetYaw: p.yaw,
+          currentX: p.x,
+          currentY: p.y,
+          currentZ: p.z,
+          currentYaw: p.yaw,
+          data: p,
+        };
+        this.actors.set(p.uid, entry);
+      } else {
+        if (entry.chibiSig !== chibiSig) {
+          entry.chibiSig = chibiSig;
+          entry.rig.rebuild(p.chibiConfig as ChibiCharacterConfig);
+          entry.nameSprite.position.set(0, (p.chibiConfig?.heightMeters ?? 1.56) + 0.34, 0);
+        }
+        if (entry.labelSig !== labelSig) {
+          entry.labelSig = labelSig;
+          paintNameplateTexture(
+            entry.nameTex.image as HTMLCanvasElement,
+            p.displayName,
+            badge,
+            color,
+          );
+          entry.nameTex.needsUpdate = true;
+        }
+        entry.targetX = p.x;
+        entry.targetY = p.y;
+        entry.targetZ = p.z;
+        entry.targetYaw = p.yaw;
+        entry.data = p;
+      }
+
+      // Visibility: hide Hider nameplates from Seeker at far range during Hide & Seek,
+      // and show red report marker when eliminated in Impostor mode.
+      const isEliminatedInImpostor = mode === 'impostor' && status === 'playing' && !p.alive;
+      entry.downMarker.visible = isEliminatedInImpostor;
+      if (isEliminatedInImpostor) {
+        entry.downMarker.position.set(p.x, 0.05, p.z);
+      }
+
+      if (mode === 'hide_and_seek' && status === 'playing' && localRole === 'seeker' && p.role === 'hider') {
+        entry.nameSprite.visible = false;
+      } else {
+        entry.nameSprite.visible = true;
+      }
+
+      entry.rig.setVisible(p.alive || !isEliminatedInImpostor);
+    }
+
+    // Remove departed players
+    for (const [uid, entry] of this.actors.entries()) {
+      if (!seen.has(uid)) {
+        this.root.remove(entry.rig.root, entry.downMarker);
+        entry.rig.dispose();
+        entry.nameTex.dispose();
+        entry.nameMat.dispose();
+        (entry.downMarker.material as THREE.Material).dispose();
+        this.actors.delete(uid);
+      }
+    }
+  }
+
+  public syncTaskBeacons(
+    assignedTaskIds: string[],
+    completedTaskIds: string[],
+    mode: GameModeId,
+    status: LobbyStatus,
+  ) {
+    const activeIds = new Set(
+      status === 'playing' || mode === 'free_roam'
+        ? assignedTaskIds.filter((id) => !completedTaskIds.includes(id))
+        : [],
+    );
+
+    for (const [id, entry] of this.taskBeacons.entries()) {
+      if (!activeIds.has(id)) {
+        this.root.remove(entry.mesh, entry.ring);
+        (entry.mesh.material as THREE.Material).dispose();
+        (entry.ring.material as THREE.Material).dispose();
+        this.taskBeacons.delete(id);
+      }
+    }
+
+    for (const id of activeIds) {
+      if (this.taskBeacons.has(id)) continue;
+      const task = HOUSE_TASKS.find((t) => t.id === id);
+      if (!task) continue;
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 1.5,
+        roughness: 0.2,
+      });
+      const ringMat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xfacc15,
+        emissiveIntensity: 1.1,
+        roughness: 0.3,
+      });
+      const mesh = new THREE.Mesh(this.beaconGeo, mat);
+      mesh.position.set(task.x, task.y + 0.55, task.z);
+      const ring = new THREE.Mesh(this.beaconRingGeo, ringMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(task.x, 0.04, task.z);
+      this.root.add(mesh, ring);
+      this.taskBeacons.set(id, { taskId: id, mesh, ring, x: task.x, y: task.y, z: task.z });
+    }
+
+    this.meetingBellMesh.visible = mode === 'impostor' && status === 'playing';
+  }
+
+  public updateFrame(dt: number, elapsed: number) {
+    this.actors.forEach((entry) => {
+      const prevX = entry.currentX;
+      const prevZ = entry.currentZ;
+      entry.currentX = THREE.MathUtils.damp(entry.currentX, entry.targetX, 12, dt);
+      entry.currentY = THREE.MathUtils.damp(entry.currentY, entry.targetY, 12, dt);
+      entry.currentZ = THREE.MathUtils.damp(entry.currentZ, entry.targetZ, 12, dt);
+      entry.currentYaw = dampAngle(entry.currentYaw, entry.targetYaw + Math.PI, 12, dt);
+
+      const moveDist = Math.hypot(entry.currentX - prevX, entry.currentZ - prevZ);
+      const speed = dt > 0.001 ? moveDist / dt : 0;
+
+      const postureY =
+        entry.data.posture === 'lying'
+          ? 0.44
+          : entry.data.posture === 'sitting'
+            ? 0.24
+            : entry.currentY;
+
+      entry.rig.root.position.set(entry.currentX, postureY, entry.currentZ);
+      entry.rig.root.rotation.y = entry.currentYaw;
+      entry.rig.updateAnimation(
+        dt,
+        speed,
+        entry.currentY < 0.08,
+        entry.data.crouching,
+        entry.data.posture,
+        false,
+        0,
+        elapsed,
+      );
+    });
+
+    this.taskBeacons.forEach((b) => {
+      b.mesh.rotation.y += dt * 2.2;
+      b.mesh.position.y = b.y + 0.55 + Math.sin(elapsed * 3.1) * 0.1;
+      const pulse = 0.92 + Math.sin(elapsed * 4.0) * 0.12;
+      b.ring.scale.setScalar(pulse);
+    });
+
+    if (this.meetingBellMesh.visible) {
+      const mat = this.meetingBellMesh.material as THREE.MeshStandardMaterial;
+      mat.emissiveIntensity = 1.0 + Math.sin(elapsed * 5.0) * 0.65;
+    }
+  }
+
+  public findProximityPrompt(
+    px: number,
+    pz: number,
+    roomId: RoomId,
+    localPlayer: LobbyPlayerRecord | null,
+    sabotage: SabotageKind,
+  ): InteractPrompt | null {
+    if (!localPlayer) return null;
+
+    // 1. Inside 2F Control Room: fix active sabotage
+    if (sabotage !== 'none' && roomId === 'control_room' && localPlayer.alive) {
+      const distSq = (px - 32.6) ** 2 + (pz - 9.4) ** 2;
+      if (distSq <= 9.0) {
+        return {
+          id: 'sabotage_fix_2f',
+          label: sabotage === 'lights_out' ? 'Restore House Power' : 'Lift Emergency Lockdown',
+          actionHint: 'Fix Sabotage',
+          kind: 'sabotage_fix',
+          targetId: sabotage,
+        };
+      }
+    }
+
+    if (this.activeStatus !== 'playing' && this.activeMode !== 'free_roam') {
+      return null;
+    }
+
+    // 2. Impostor mode: Report eliminated player body within 2.5m
+    if (this.activeMode === 'impostor' && localPlayer.alive && this.activeStatus === 'playing') {
+      for (const entry of this.actors.values()) {
+        if (!entry.data.alive) {
+          const dist = Math.hypot(entry.data.x - px, entry.data.z - pz);
+          if (dist <= 2.55) {
+            return {
+              id: `report_${entry.uid}`,
+              label: `${entry.data.displayName} (Eliminated)`,
+              actionHint: 'Report Body',
+              kind: 'report_body',
+              targetId: entry.uid,
+            };
+          }
+        }
+      }
+    }
+
+    // 3. Seeker tagging Hider in Hide & Seek
+    if (
+      this.activeMode === 'hide_and_seek' &&
+      this.activeStatus === 'playing' &&
+      this.localRole === 'seeker' &&
+      localPlayer.alive
+    ) {
+      for (const entry of this.actors.values()) {
+        if (entry.data.alive && entry.data.role === 'hider') {
+          const dist = Math.hypot(entry.data.x - px, entry.data.z - pz);
+          if (dist <= 2.0) {
+            return {
+              id: `tag_${entry.uid}`,
+              label: entry.data.displayName,
+              actionHint: 'Tag Hider',
+              kind: 'tag_player',
+              targetId: entry.uid,
+            };
+          }
+        }
+      }
+    }
+
+    // 4. Impostor eliminating Crew (18s cooldown)
+    if (
+      this.activeMode === 'impostor' &&
+      this.activeStatus === 'playing' &&
+      this.localRole === 'impostor' &&
+      localPlayer.alive
+    ) {
+      const cdMs = Math.max(0, 18000 - (Date.now() - (localPlayer.lastKillAtMs || 0)));
+      if (cdMs <= 0) {
+        for (const entry of this.actors.values()) {
+          if (entry.data.alive && entry.data.role !== 'impostor') {
+            const dist = Math.hypot(entry.data.x - px, entry.data.z - pz);
+            if (dist <= 2.05) {
+              return {
+                id: `elim_${entry.uid}`,
+                label: entry.data.displayName,
+                actionHint: 'Eliminate Housemate',
+                kind: 'eliminate_player',
+                targetId: entry.uid,
+              };
+            }
+          }
+        }
+      }
+    }
+
+    // 5. Complete assigned Weekly Task station
+    if (localPlayer.alive) {
+      for (const b of this.taskBeacons.values()) {
+        const dist = Math.hypot(b.x - px, b.z - pz);
+        if (dist <= 2.15) {
+          const task = HOUSE_TASKS.find((t) => t.id === b.taskId);
+          if (task) {
+            return {
+              id: `task_${task.id}`,
+              label: task.title,
+              actionHint: 'Complete Task',
+              kind: 'task_station',
+              targetId: task.id,
+            };
+          }
+        }
+      }
+    }
+
+    // 6. Emergency Meeting Bell (Living Coffee Table or Confession Desk) in Impostor mode
+    if (this.activeMode === 'impostor' && this.activeStatus === 'playing' && localPlayer.alive) {
+      const dLiving = Math.hypot(EMERGENCY_BUTTON_POS.x - px, EMERGENCY_BUTTON_POS.z - pz);
+      const dConfession = Math.hypot(CONFESSION_SUMMON_POS.x - px, CONFESSION_SUMMON_POS.z - pz);
+      if (dLiving <= 2.1 || dConfession <= 2.1) {
+        return {
+          id: 'meeting_bell',
+          label: dConfession <= 2.1 ? CONFESSION_SUMMON_POS.label : EMERGENCY_BUTTON_POS.label,
+          actionHint: 'Call Eviction Meeting',
+          kind: 'meeting_bell',
+          targetId: 'emergency_meeting',
+        };
+      }
+    }
+
+    return null;
+  }
+
+  public dispose() {
+    this.actors.forEach((entry) => {
+      entry.rig.dispose();
+      entry.nameTex.dispose();
+      entry.nameMat.dispose();
+      (entry.downMarker.material as THREE.Material).dispose();
+    });
+    this.actors.clear();
+    this.taskBeacons.forEach((b) => {
+      (b.mesh.material as THREE.Material).dispose();
+      (b.ring.material as THREE.Material).dispose();
+    });
+    this.taskBeacons.clear();
+    this.beaconGeo.dispose();
+    this.beaconRingGeo.dispose();
+    this.downMarkerGeo.dispose();
+    this.meetingBellMesh.geometry.dispose();
+    (this.meetingBellMesh.material as THREE.Material).dispose();
+  }
+}

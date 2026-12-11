@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUp,
   ArrowUpDown,
+  BookOpen,
   Camera,
   Cctv,
   ChevronDown,
@@ -12,10 +13,12 @@ import {
   Eye,
   Gamepad2,
   Hand,
+  Lock,
   Map as MapIcon,
   Pause,
   SlidersHorizontal,
   UserRound,
+  Users,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -26,6 +29,11 @@ interface HudOverlayProps {
   telemetry: PlayerTelemetry;
   systems: HouseSystemsState;
   toastMessage: string | null;
+  canUseControlRoom: boolean;
+  isLoggedIn: boolean;
+  lobbyCode: string | null;
+  playerCount: number;
+  currentViolations: number;
   onOpenPanel: (panel: ActivePanel) => void;
   onToggleCameraMode: () => void;
   onToggleAudio: () => void;
@@ -59,6 +67,11 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(({
   telemetry,
   systems,
   toastMessage,
+  canUseControlRoom,
+  isLoggedIn,
+  lobbyCode,
+  playerCount,
+  currentViolations,
   onOpenPanel,
   onToggleCameraMode,
   onToggleAudio,
@@ -226,6 +239,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(({
           </div>
           <div className="text-[10px] sm:text-xs text-[#94a3b8] mt-0.5 sm:mt-1 font-mono-tech truncate">
             Lights {activeLightCount}/{ROOMS.length} · {systems.activePreset}
+            {currentViolations > 0 ? ` · ${currentViolations} Strike` : ''}
           </div>
         </div>
       </div>
@@ -570,6 +584,45 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(({
             <button
               type="button"
               tabIndex={-1}
+              data-testid="hud-lobby-btn"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onOpenPanel('lobby');
+              }}
+              className={`px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                lobbyCode
+                  ? 'bg-[#17304d] hover:bg-[#1e3e63] border border-[#38bdf8]/70 text-[#e0f2fe]'
+                  : 'bg-[#162236] hover:bg-[#1e3250] text-[#f8fafc]'
+              }`}
+            >
+              <Users className={`w-3.5 h-3.5 ${isLoggedIn ? 'text-[#22c55e]' : 'text-[#38bdf8]'}`} />
+              <span>{lobbyCode ? `${lobbyCode} (${playerCount})` : 'Play / QR'}</span>
+              {!vp.isShortLandscape && (
+                <span className="hidden md:inline font-mono-tech text-[10px] text-[#94a3b8]">[G]</span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              tabIndex={-1}
+              data-testid="hud-handbook-btn"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onOpenPanel('handbook');
+              }}
+              className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md bg-[#162236] hover:bg-[#1e3250] text-[#f8fafc] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-[#facc15]" />
+              <span className={vp.isShortLandscape ? 'inline' : 'hidden sm:inline'}>Handbook</span>
+              {!vp.isShortLandscape && <span className="sm:hidden">Rules</span>}
+              {!vp.isShortLandscape && (
+                <span className="hidden md:inline font-mono-tech text-[10px] text-[#94a3b8]">[H]</span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              tabIndex={-1}
               data-testid="hud-character-btn"
               onClick={(e) => {
                 e.currentTarget.blur();
@@ -587,38 +640,70 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(({
             <button
               type="button"
               tabIndex={-1}
+              data-testid="hud-control-room-btn"
+              title={
+                canUseControlRoom
+                  ? 'Open 2F Control Room Console [L]'
+                  : '2F Control Room Only — Take Elevator to 2F to unlock [L]'
+              }
               onClick={(e) => {
                 e.currentTarget.blur();
                 onOpenPanel('control_room');
               }}
-              className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md bg-[#162236] hover:bg-[#1e3250] text-[#f8fafc] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className={`px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                canUseControlRoom
+                  ? 'bg-[#162236] hover:bg-[#1e3250] text-[#f8fafc]'
+                  : 'bg-[#111927]/85 text-[#94a3b8] border border-[#1e293b]'
+              }`}
             >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[#38bdf8]" />
+              {canUseControlRoom ? (
+                <SlidersHorizontal className="w-3.5 h-3.5 text-[#38bdf8]" />
+              ) : (
+                <Lock className="w-3.5 h-3.5 text-[#64748b]" />
+              )}
               <span className={vp.isShortLandscape ? 'inline' : 'hidden sm:inline'}>
                 {vp.isShortLandscape ? 'Controls' : 'Control Room'}
               </span>
               {!vp.isShortLandscape && <span className="sm:hidden">Controls</span>}
               {!vp.isShortLandscape && (
-                <span className="hidden md:inline font-mono-tech text-[10px] text-[#94a3b8]">[L]</span>
+                <span className="hidden md:inline font-mono-tech text-[10px] text-[#94a3b8]">
+                  {canUseControlRoom ? '[L]' : '2F'}
+                </span>
               )}
             </button>
 
             <button
               type="button"
               tabIndex={-1}
+              data-testid="hud-cctv-btn"
+              title={
+                canUseControlRoom
+                  ? 'Open 14-Cam Live CCTV [C]'
+                  : '2F Control Room Only — Take Elevator to 2F to unlock [C]'
+              }
               onClick={(e) => {
                 e.currentTarget.blur();
                 onOpenPanel('cctv');
               }}
-              className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md bg-[#162236] hover:bg-[#1e3250] text-[#f8fafc] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className={`px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                canUseControlRoom
+                  ? 'bg-[#162236] hover:bg-[#1e3250] text-[#f8fafc]'
+                  : 'bg-[#111927]/85 text-[#94a3b8] border border-[#1e293b]'
+              }`}
             >
-              <Cctv className="w-3.5 h-3.5 text-[#22c55e]" />
+              {canUseControlRoom ? (
+                <Cctv className="w-3.5 h-3.5 text-[#22c55e]" />
+              ) : (
+                <Lock className="w-3.5 h-3.5 text-[#64748b]" />
+              )}
               <span className={vp.isShortLandscape ? 'inline' : 'hidden sm:inline'}>
                 {vp.isShortLandscape ? 'CCTV (14)' : 'CCTV Cameras (14)'}
               </span>
-              {!vp.isShortLandscape && <span className="sm:hidden">CCTV (14)</span>}
+              {!vp.isShortLandscape && <span className="sm:hidden">CCTV</span>}
               {!vp.isShortLandscape && (
-                <span className="hidden md:inline font-mono-tech text-[10px] text-[#94a3b8]">[C]</span>
+                <span className="hidden md:inline font-mono-tech text-[10px] text-[#94a3b8]">
+                  {canUseControlRoom ? '[C]' : '2F'}
+                </span>
               )}
             </button>
 

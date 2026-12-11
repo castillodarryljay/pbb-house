@@ -3,8 +3,11 @@ import { PWAInstallButton } from './PWAInstallButton';
 
 interface TitleOverlayProps {
   onStart: () => void;
-  onStartControlRoom: () => void;
+  onOpenMultiplayer: () => void;
+  onOpenHandbook: () => void;
   onCustomizeChibi: () => void;
+  activeLobbyCode?: string | null;
+  userDisplayName?: string | null;
 }
 
 export const PBB_LOGO_URL =
@@ -12,8 +15,11 @@ export const PBB_LOGO_URL =
 
 export const TitleOverlay: React.FC<TitleOverlayProps> = ({
   onStart,
-  onStartControlRoom,
+  onOpenMultiplayer,
+  onOpenHandbook,
   onCustomizeChibi,
+  activeLobbyCode,
+  userDisplayName,
 }) => {
   return (
     <div
@@ -38,7 +44,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
       <div className="relative z-10 h-2 sm:h-6 shrink-0" />
 
       {/* Left-third PBB House Brand Lockup — adapts seamlessly to portrait, short landscape, tablet, and desktop */}
-      <div className="relative z-10 sm:px-4 md:px-10 max-w-xl pointer-events-auto my-auto">
+      <div className="relative z-10 sm:px-4 md:px-10 max-w-2xl pointer-events-auto my-auto">
         <div className="flex items-center gap-3.5 sm:gap-5 mb-3 sm:mb-5">
           <div className="relative shrink-0 w-16 h-12 sm:w-24 sm:h-[72px] md:w-28 md:h-[84px] flex items-center justify-center">
             <img
@@ -54,15 +60,18 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               PBB HOUSE
             </h1>
             <p className="font-mono-tech text-[10px] sm:text-xs font-medium tracking-[0.18em] text-[#facc15] uppercase mt-1.5">
-              1:1 INTERACTIVE 3D WALKTHROUGH
+              OFFICIAL HOUSEMATES MULTIPLAYER &amp; 3D WALKTHROUGH
             </p>
           </div>
         </div>
 
-        <div className="h-px w-full max-w-[360px] bg-gradient-to-r from-[#38bdf8]/70 via-[#facc15]/50 to-transparent mb-2.5 sm:mb-3" />
+        <div className="h-px w-full max-w-[380px] bg-gradient-to-r from-[#38bdf8]/70 via-[#facc15]/50 to-transparent mb-2.5 sm:mb-3" />
 
         <p className="text-xs sm:text-sm text-[#cbd5e1] font-medium">
-          16 Rooms · Custom Chibi Avatar · POV &amp; Chase Cam · 14-Cam Live CCTV
+          {userDisplayName
+            ? `Signed in as ${userDisplayName}${activeLobbyCode ? ` · Room ${activeLobbyCode}` : ''} · `
+            : ''}
+          Hide &amp; Seek · Secret Impostor · Ligtask Tasks · 2F Control Room CCTV
         </p>
 
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 mt-4 sm:mt-6">
@@ -80,6 +89,18 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
 
           <button
             type="button"
+            data-testid="title-multiplayer-btn"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onOpenMultiplayer();
+            }}
+            className="px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-md bg-[#0f2947]/95 text-[#f8fafc] border border-[#38bdf8]/80 font-medium text-xs sm:text-sm hover:bg-[#38bdf8] hover:text-[#08101c] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38bdf8]"
+          >
+            {activeLobbyCode ? `Room: ${activeLobbyCode}` : 'Multiplayer & QR'}
+          </button>
+
+          <button
+            type="button"
             data-testid="title-customize-chibi-btn"
             onClick={(e) => {
               e.currentTarget.blur();
@@ -92,13 +113,14 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
 
           <button
             type="button"
+            data-testid="title-handbook-btn"
             onClick={(e) => {
               e.currentTarget.blur();
-              onStartControlRoom();
+              onOpenHandbook();
             }}
-            className="px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-md bg-[#111927]/90 text-[#e2e8f0] border border-[#334155] font-medium text-xs sm:text-sm hover:border-[#38bdf8] hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38bdf8]"
+            className="px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-md bg-[#111927]/90 text-[#fde047] border border-[#facc15]/55 font-medium text-xs sm:text-sm hover:bg-[#facc15] hover:text-[#08101c] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#facc15]"
           >
-            Start in Control Room
+            PBB Handbook
           </button>
 
           <PWAInstallButton />
@@ -108,10 +130,10 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
       {/* Single flat borderless control-hint line in bottom safe margin */}
       <div className="relative z-10 sm:px-4 md:px-10 pt-3 pb-1 flex items-center justify-between text-[10px] sm:text-xs text-[#cbd5e1]/85 font-mono-tech shrink-0">
         <span className="hidden lg:inline">
-          WASD Move · Mouse Look · Space Jump · E Interact · T POV/Chase Cam · U Customize Chibi · C CCTV · L Control Room · M Map
+          WASD Move · Mouse Look · E Interact · T POV/Chase Cam · G Multiplayer · H Handbook · U Chibi · M Map · 2F Elevator for CCTV/Controls
         </span>
         <span className="lg:hidden">
-          Drag screen to look · Touch pad to walk · Tap Chase/POV or Chibi to customize
+          Drag to look · Touch pad to walk · Ride Elevator to 2F Control Room for CCTV &amp; Controls
         </span>
       </div>
     </div>
