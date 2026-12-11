@@ -84,18 +84,18 @@ export const BlueprintOverlay: React.FC<BlueprintOverlayProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="PBB House Blueprint Floor Plan"
-      className={`fixed inset-0 z-30 flex items-center justify-center bg-[#070a10]/88 ${
+      className={`fixed inset-0 z-30 flex items-center justify-center ui-backdrop ${
         isShortLandscape ? 'p-1.5' : 'p-2.5 sm:p-6'
       }`}
     >
       <div
-        className={`w-full max-w-5xl flex flex-col rounded-lg bg-[#0d1420] border border-[#2d3b52] shadow-2xl overflow-hidden ${
+        className={`game-panel-enter w-full max-w-5xl flex flex-col rounded-xl ui-surface-modal border shadow-2xl overflow-hidden ${
           isShortLandscape ? 'h-[96dvh]' : 'max-h-[94dvh]'
         }`}
       >
         {/* Header Bar */}
         <div
-          className={`flex items-center justify-between gap-2 border-b border-[#1f2b3d] bg-[#101827] shrink-0 ${
+          className={`flex items-center justify-between gap-2 border-b ui-surface-header shrink-0 ${
             isShortLandscape ? 'px-3 py-1.5' : 'px-4 sm:px-6 py-3 sm:py-4'
           }`}
         >

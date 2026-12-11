@@ -7,6 +7,7 @@ import {
   Crown,
   LogIn,
   LogOut,
+  Pencil,
   Play,
   QrCode,
   Send,
@@ -25,7 +26,9 @@ import {
   type LobbyRecord,
   type UserProfileRecord,
 } from '../engine/gameModes';
+import { formatFriendCode } from '../engine/friendsTypes';
 import { GamePanelShell } from './ui/GamePanelShell';
+import { PlayerAvatar } from './ui/PlayerAvatar';
 
 interface AccountLobbyModalProps {
   authReady: boolean;
@@ -50,6 +53,8 @@ interface AccountLobbyModalProps {
   onSendChat: (text: string) => Promise<void>;
   onStartSoloChallenge: (mode: GameModeId) => void;
   friendUids?: string[];
+  friendCode?: string | null;
+  onEditProfile?: () => void;
   onOpenFriends?: () => void;
   onAddFriendByUid?: (uid: string) => Promise<void>;
   onClose: () => void;
@@ -78,6 +83,8 @@ export const AccountLobbyModal: React.FC<AccountLobbyModalProps> = ({
   onSendChat,
   onStartSoloChallenge,
   friendUids = [],
+  friendCode = null,
+  onEditProfile,
   onOpenFriends,
   onAddFriendByUid,
   onClose,
@@ -257,24 +264,38 @@ export const AccountLobbyModal: React.FC<AccountLobbyModalProps> = ({
               ) : profile ? (
                 <>
                   <div className="flex items-center gap-3">
-                    {profile.photoURL ? (
-                      <img
-                        src={profile.photoURL}
-                        alt={profile.displayName}
-                        referrerPolicy="no-referrer"
-                        className="w-12 h-12 rounded-full border border-[#38bdf8]/70 object-cover shrink-0 bg-[#1e293b]"
-                      />
-                    ) : (
-                      <div className="w-12 h-12 rounded-full border border-[#38bdf8]/70 bg-[#17304d] flex items-center justify-center font-display font-bold text-lg text-[#f8fafc] shrink-0">
-                        {profile.displayName.slice(0, 1).toUpperCase()}
-                      </div>
-                    )}
+                    <PlayerAvatar
+                      avatar={profile.photoURL}
+                      name={profile.displayName}
+                      uid={profile.uid}
+                      size="lg"
+                      statusDotClass={isOnline ? 'bg-[#22c55e]' : 'bg-[#64748b]'}
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="font-display font-semibold text-base text-[#f8fafc] truncate">
                         {profile.displayName}
                       </div>
-                      <div className="text-xs text-[#94a3b8] truncate">{profile.email}</div>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                        <span className="font-mono-tech text-[11px] font-bold tracking-[0.12em] text-[#facc15]">
+                          ID: {friendCode ? formatFriendCode(friendCode) : '--------'}
+                        </span>
+                        <span className="text-[10px] text-[#4ade80] font-mono-tech">
+                          · Gmail Private
+                        </span>
+                      </div>
                     </div>
+                    {onEditProfile && (
+                      <button
+                        type="button"
+                        data-testid="lobby-edit-profile-btn"
+                        onClick={onEditProfile}
+                        title="Customize Username & Profile Picture"
+                        className="px-2.5 py-1.5 rounded-lg bg-[#38bdf8]/15 hover:bg-[#38bdf8]/25 border border-[#38bdf8]/50 text-[#7dd3fc] hover:text-white text-xs font-display font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        <span>Edit</span>
+                      </button>
+                    )}
                   </div>
 
                   {/* Career Stats */}
@@ -682,18 +703,12 @@ export const AccountLobbyModal: React.FC<AccountLobbyModalProps> = ({
                           }`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            {p.photoURL ? (
-                              <img
-                                src={p.photoURL}
-                                alt={p.displayName}
-                                referrerPolicy="no-referrer"
-                                className="w-7 h-7 rounded-full object-cover shrink-0"
-                              />
-                            ) : (
-                              <div className="w-7 h-7 rounded-full bg-[#1e3a5f] flex items-center justify-center text-xs font-bold text-white shrink-0">
-                                {p.displayName.slice(0, 1).toUpperCase()}
-                              </div>
-                            )}
+                            <PlayerAvatar
+                              avatar={p.photoURL}
+                              name={p.displayName}
+                              uid={p.uid}
+                              size="sm"
+                            />
                             <span className="text-xs font-medium text-[#f8fafc] truncate">
                               {p.displayName}
                             </span>

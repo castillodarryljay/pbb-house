@@ -76,7 +76,7 @@ export const HudQuickMenu: React.FC<HudQuickMenuProps> = ({
     >
       {/* Contextual 2F Control Room Quick Unlock Bar (only appears when physically in 2F Control Room) */}
       {canUseControlRoom && !drawerOpen && !poseTrayOpen && (
-        <div className="game-panel-enter flex items-center gap-1.5 px-2 py-1 rounded-xl bg-[#070c16]/88 backdrop-blur-md border border-[#38bdf8]/45 shadow-lg">
+        <div className="game-panel-enter flex items-center gap-1.5 px-2 py-1 rounded-xl ui-surface-drawer border border-[#38bdf8]/55 shadow-lg">
           <span className="font-mono-tech text-[10px] text-[#7dd3fc] px-1 hidden sm:inline">
             2F Control Deck
           </span>
@@ -113,7 +113,7 @@ export const HudQuickMenu: React.FC<HudQuickMenuProps> = ({
       {drawerOpen && (
         <div
           data-testid="hud-house-menu-drawer"
-          className="game-panel-enter w-[min(92vw,340px)] p-2.5 rounded-xl bg-[#080d18]/95 backdrop-blur-xl border border-white/14 shadow-[0_20px_50px_rgba(0,0,0,0.68)] space-y-2"
+          className="game-panel-enter w-[min(92vw,340px)] p-2.5 rounded-xl ui-surface-drawer border shadow-[0_20px_50px_rgba(0,0,0,0.72)] space-y-2"
         >
           <div className="flex items-center justify-between px-1">
             <span className="font-display font-bold text-xs text-[#e2e8f0]">House Menu</span>
@@ -133,7 +133,7 @@ export const HudQuickMenu: React.FC<HudQuickMenuProps> = ({
               tabIndex={-1}
               data-testid="hud-character-btn"
               onClick={() => openFromDrawer('character')}
-              className="flex items-center gap-2.5 p-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/8 text-left transition-colors cursor-pointer"
+              className="flex items-center gap-2.5 p-2.5 rounded-lg ui-surface-card border text-left transition-colors cursor-pointer"
             >
               <UserRound className="w-4 h-4 text-[#f472b6] shrink-0" />
               <div className="min-w-0">
@@ -149,7 +149,7 @@ export const HudQuickMenu: React.FC<HudQuickMenuProps> = ({
               tabIndex={-1}
               data-testid="hud-blueprint-btn"
               onClick={() => openFromDrawer('blueprint')}
-              className="flex items-center gap-2.5 p-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/8 text-left transition-colors cursor-pointer"
+              className="flex items-center gap-2.5 p-2.5 rounded-lg ui-surface-card border text-left transition-colors cursor-pointer"
             >
               <MapIcon className="w-4 h-4 text-[#facc15] shrink-0" />
               <div className="min-w-0">
@@ -165,7 +165,7 @@ export const HudQuickMenu: React.FC<HudQuickMenuProps> = ({
               tabIndex={-1}
               data-testid="hud-handbook-btn"
               onClick={() => openFromDrawer('handbook')}
-              className="flex items-center gap-2.5 p-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/8 text-left transition-colors cursor-pointer"
+              className="flex items-center gap-2.5 p-2.5 rounded-lg ui-surface-card border text-left transition-colors cursor-pointer"
             >
               <BookOpen className="w-4 h-4 text-[#fde047] shrink-0" />
               <div className="min-w-0">
@@ -181,7 +181,7 @@ export const HudQuickMenu: React.FC<HudQuickMenuProps> = ({
               tabIndex={-1}
               data-testid="hud-settings-drawer-btn"
               onClick={() => openFromDrawer('settings')}
-              className="flex items-center gap-2.5 p-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/8 text-left transition-colors cursor-pointer"
+              className="flex items-center gap-2.5 p-2.5 rounded-lg ui-surface-card border text-left transition-colors cursor-pointer"
             >
               <Settings className="w-4 h-4 text-[#94a3b8] shrink-0" />
               <div className="min-w-0">
@@ -251,7 +251,7 @@ export const HudQuickMenu: React.FC<HudQuickMenuProps> = ({
       {poseTrayOpen && (
         <div
           data-testid="hud-pose-tray"
-          className="game-panel-enter flex items-center gap-1 p-1 rounded-xl bg-[#080d18]/92 backdrop-blur-md border border-[#facc15]/45 shadow-[0_12px_32px_rgba(0,0,0,0.55)] overflow-x-auto max-w-full"
+          className="game-panel-enter flex items-center gap-1 p-1 rounded-xl ui-surface-drawer border border-[#facc15]/50 shadow-[0_12px_32px_rgba(0,0,0,0.6)] overflow-x-auto max-w-full"
         >
           {POSE_OPTIONS.map((item) => {
             const isActive =
@@ -295,7 +295,7 @@ export const HudQuickMenu: React.FC<HudQuickMenuProps> = ({
       )}
 
       {/* Clean 4-Button Primary Game Action Bar */}
-      <div className="flex items-center gap-1 p-1 rounded-xl bg-[#070c16]/82 backdrop-blur-md border border-white/12 shadow-[0_12px_32px_rgba(0,0,0,0.48)] max-w-full">
+      <div className="flex items-center gap-1 p-1 rounded-xl ui-surface-hud border shadow-[0_12px_32px_rgba(0,0,0,0.56)] max-w-full">
         <button
           type="button"
           tabIndex={-1}

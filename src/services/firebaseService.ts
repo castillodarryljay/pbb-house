@@ -17,6 +17,12 @@ import { signInWithPopup, signOut, type User } from 'firebase/auth';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
 import { sanitizeChibiConfig } from '../engine/chibiConfig';
 import {
+  generateSafeHousemateUsername,
+  isExternalHttpUrl,
+  sanitizePublicPhotoURL,
+  sanitizeUsernameInput,
+} from '../engine/avatarConfig';
+import {
   GAME_MODES,
   assignMatchRolesAndTasks,
   canHostStartMatch,
@@ -65,6 +71,12 @@ export async function signOutGoogleAccount(): Promise<void> {
   await signOut(auth);
 }
 
+export interface PlayerIdentity {
+  uid: string;
+  displayName: string;
+  photoURL: string;
+}
+
 export async function loadOrCreateUserProfile(
   user: User,
   localChibi: ChibiCharacterConfig,
@@ -75,24 +87,59 @@ export async function loadOrCreateUserProfile(
     const snap = await getDoc(ref);
     if (snap.exists()) {
       const data = snap.data() as Partial<UserProfileRecord>;
-      return {
+      const rawName = (data.displayName || '').trim();
+      const rawEmail = (data.email || '').trim();
+      const rawPhoto = (data.photoURL || '').trim();
+
+      const hasLegacyGooglePhoto = isExternalHttpUrl(rawPhoto);
+      const hasLegacyEmail = rawEmail.length > 0;
+      const nameLooksLikeGooglePii =
+        !rawName ||
+        rawName.includes('@') ||
+        (Boolean(user.email) && rawName.toLowerCase() === (user.email || '').toLowerCase()) ||
+        ((hasLegacyGooglePhoto || hasLegacyEmail) &&
+          Boolean(user.displayName) &&
+          rawName === (user.displayName || '').trim());
+
+      const safeDisplayName = nameLooksLikeGooglePii
+        ? generateSafeHousemateUsername(user.uid, data.chibiConfig?.name)
+        : clampStr(sanitizeUsernameInput(rawName, generateSafeHousemateUsername(user.uid)), 50, 'Housemate');
+      const safePhotoURL = sanitizePublicPhotoURL(rawPhoto, user.uid);
+      const safeChibi = sanitizeChibiConfig(data.chibiConfig ?? localChibi);
+      const safeStats = sanitizeStats(data.stats);
+
+      const profile: UserProfileRecord = {
         uid: user.uid,
-        displayName: clampStr(data.displayName || user.displayName || 'Housemate', 50, 'Housemate'),
-        email: clampStr(data.email || user.email || '', 120),
-        photoURL: clampStr(data.photoURL || user.photoURL || '', 500),
-        chibiConfig: sanitizeChibiConfig(data.chibiConfig ?? localChibi),
-        stats: sanitizeStats(data.stats),
+        displayName: safeDisplayName,
+        email: '',
+        photoURL: safePhotoURL,
+        chibiConfig: safeChibi,
+        stats: safeStats,
       };
+
+      // Automatically scrub any legacy Gmail email, Google real name, or Google photo URL in Firestore
+      if (hasLegacyEmail || hasLegacyGooglePhoto || nameLooksLikeGooglePii || rawPhoto !== safePhotoURL) {
+        await updateDoc(ref, {
+          displayName: safeDisplayName,
+          email: '',
+          photoURL: safePhotoURL,
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+
+      return profile;
     }
 
+    const safeUsername = generateSafeHousemateUsername(user.uid, localChibi.name);
+    const safeAvatar = sanitizePublicPhotoURL('', user.uid);
     const profile: UserProfileRecord = {
       uid: user.uid,
-      displayName: clampStr(user.displayName || localChibi.name || 'Housemate', 50, 'Housemate'),
-      email: clampStr(user.email || '', 120),
-      photoURL: clampStr(user.photoURL || '', 500),
+      displayName: safeUsername,
+      email: '',
+      photoURL: safeAvatar,
       chibiConfig: sanitizeChibiConfig({
         ...localChibi,
-        name: clampStr(user.displayName?.split(' ')[0] || localChibi.name, 18, 'Housemate'),
+        name: clampStr(safeUsername, 18, 'Housemate'),
       }),
       stats: createDefaultStats(),
     };
@@ -110,7 +157,7 @@ export async function loadOrCreateUserProfile(
 export async function saveUserProfileChibi(
   uid: string,
   displayName: string,
-  email: string,
+  _email: string,
   photoURL: string,
   chibiConfig: ChibiCharacterConfig,
   stats: PlayerStats,
@@ -118,9 +165,9 @@ export async function saveUserProfileChibi(
   const path = `users/${uid}`;
   try {
     await updateDoc(doc(db, 'users', uid), {
-      displayName: clampStr(displayName, 50, 'Housemate'),
-      email: clampStr(email, 120),
-      photoURL: clampStr(photoURL, 500),
+      displayName: clampStr(sanitizeUsernameInput(displayName, 'Housemate'), 50, 'Housemate'),
+      email: '',
+      photoURL: sanitizePublicPhotoURL(photoURL, uid),
       chibiConfig: sanitizeChibiConfig(chibiConfig),
       stats: sanitizeStats(stats),
       updatedAt: serverTimestamp(),
@@ -130,16 +177,65 @@ export async function saveUserProfileChibi(
   }
 }
 
+/**
+ * Updates the player's custom in-game username and custom profile picture across
+ * their private profile, public presence card, and active multiplayer lobby (if any).
+ * Never stores or exposes Gmail info.
+ */
+export async function updateUserIdentity(
+  uid: string,
+  displayName: string,
+  photoURL: string,
+  activeLobbyCode?: string | null,
+): Promise<{ displayName: string; photoURL: string }> {
+  const safeName = clampStr(sanitizeUsernameInput(displayName, 'Housemate'), 50, 'Housemate');
+  const safeAvatar = sanitizePublicPhotoURL(photoURL, uid);
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      displayName: safeName,
+      email: '',
+      photoURL: safeAvatar,
+      updatedAt: serverTimestamp(),
+    });
+
+    await updateDoc(doc(db, 'publicProfiles', uid), {
+      displayName: safeName,
+      photoURL: safeAvatar,
+      updatedAt: serverTimestamp(),
+    }).catch(() => {});
+
+    if (activeLobbyCode) {
+      const code = normalizePairingCode(activeLobbyCode);
+      if (code.length === 6) {
+        await updateDoc(doc(db, 'lobbies', code, 'players', uid), {
+          displayName: safeName,
+          photoURL: safeAvatar,
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+    }
+
+    return { displayName: safeName, photoURL: safeAvatar };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 function buildInitialPlayerDoc(
-  user: User,
+  identity: PlayerIdentity,
   chibiConfig: ChibiCharacterConfig,
   telemetry: PlayerTelemetry,
 ): LobbyPlayerRecord {
-  const name = clampStr(user.displayName || chibiConfig.name || 'Housemate', 50, 'Housemate');
+  const name = clampStr(
+    sanitizeUsernameInput(identity.displayName || chibiConfig.name, 'Housemate'),
+    50,
+    'Housemate',
+  );
   return {
-    uid: user.uid,
+    uid: identity.uid,
     displayName: name,
-    photoURL: clampStr(user.photoURL || '', 500),
+    photoURL: sanitizePublicPhotoURL(identity.photoURL, identity.uid),
     chibiConfig: sanitizeChibiConfig(chibiConfig),
     role: 'housemate',
     alive: true,
@@ -164,7 +260,7 @@ function buildInitialPlayerDoc(
 }
 
 export async function createMultiplayerLobby(
-  user: User,
+  identity: PlayerIdentity,
   chibiConfig: ChibiCharacterConfig,
   telemetry: PlayerTelemetry,
   mode: GameModeId,
@@ -176,10 +272,14 @@ export async function createMultiplayerLobby(
       const existingSnap = await getDoc(lobbyRef);
       if (existingSnap.exists()) continue;
 
-      const hostName = clampStr(user.displayName || chibiConfig.name || 'Host', 50, 'Housemate');
+      const hostName = clampStr(
+        sanitizeUsernameInput(identity.displayName || chibiConfig.name, 'Housemate'),
+        50,
+        'Housemate',
+      );
       const lobbyPayload: LobbyRecord = {
         code,
-        hostUid: user.uid,
+        hostUid: identity.uid,
         hostName,
         mode,
         status: 'waiting',
@@ -205,9 +305,9 @@ export async function createMultiplayerLobby(
         updatedAt: serverTimestamp(),
       });
 
-      const playerDoc = buildInitialPlayerDoc(user, chibiConfig, telemetry);
+      const playerDoc = buildInitialPlayerDoc(identity, chibiConfig, telemetry);
       playerDoc.ready = true;
-      await setDoc(doc(db, 'lobbies', code, 'players', user.uid), {
+      await setDoc(doc(db, 'lobbies', code, 'players', identity.uid), {
         ...playerDoc,
         updatedAt: serverTimestamp(),
       });
@@ -215,7 +315,7 @@ export async function createMultiplayerLobby(
       const eventId = `evt_${Date.now()}`;
       await setDoc(doc(db, 'lobbies', code, 'events', eventId), {
         id: eventId,
-        senderUid: user.uid,
+        senderUid: identity.uid,
         senderName: hostName,
         type: 'kuya',
         text: `Kuya opened Room ${code} (${GAME_MODES[mode].name}). Share the Pairing Code or QR!`,
@@ -232,7 +332,7 @@ export async function createMultiplayerLobby(
 
 export async function joinMultiplayerLobby(
   rawCode: string,
-  user: User,
+  identity: PlayerIdentity,
   chibiConfig: ChibiCharacterConfig,
   telemetry: PlayerTelemetry,
 ): Promise<string> {
@@ -246,16 +346,16 @@ export async function joinMultiplayerLobby(
     if (!snap.exists()) {
       throw new Error(`No active PBB House room found for code "${code}".`);
     }
-    const playerDoc = buildInitialPlayerDoc(user, chibiConfig, telemetry);
-    await setDoc(doc(db, 'lobbies', code, 'players', user.uid), {
+    const playerDoc = buildInitialPlayerDoc(identity, chibiConfig, telemetry);
+    await setDoc(doc(db, 'lobbies', code, 'players', identity.uid), {
       ...playerDoc,
       updatedAt: serverTimestamp(),
     });
 
-    const eventId = `evt_${Date.now()}_${user.uid.slice(0, 6)}`;
+    const eventId = `evt_${Date.now()}_${identity.uid.slice(0, 6)}`;
     await setDoc(doc(db, 'lobbies', code, 'events', eventId), {
       id: eventId,
-      senderUid: user.uid,
+      senderUid: identity.uid,
       senderName: playerDoc.displayName,
       type: 'kuya',
       text: `${playerDoc.displayName} entered Bahay ni Kuya!`,
@@ -267,7 +367,7 @@ export async function joinMultiplayerLobby(
     if (error instanceof Error && error.message.startsWith('No active PBB House room')) {
       throw error;
     }
-    handleFirestoreError(error, OperationType.WRITE, `lobbies/${code}/players/${user.uid}`);
+    handleFirestoreError(error, OperationType.WRITE, `lobbies/${code}/players/${identity.uid}`);
   }
 }
 

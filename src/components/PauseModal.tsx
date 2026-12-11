@@ -40,9 +40,9 @@ export const PauseModal: React.FC<PauseModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onResume();
       }}
-      className="fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-4 bg-[#04070e]/78 backdrop-blur-md select-none"
+      className="fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-4 ui-backdrop select-none"
     >
-      <div className="game-panel-enter w-full max-w-md max-h-[92dvh] overflow-y-auto house-scroll rounded-xl bg-[#080d18]/96 border border-white/12 shadow-[0_28px_80px_rgba(0,0,0,0.72)] overflow-hidden">
+      <div className="game-panel-enter w-full max-w-md max-h-[92dvh] overflow-y-auto house-scroll rounded-xl ui-surface-modal border shadow-[0_28px_80px_rgba(0,0,0,0.78)] overflow-hidden">
         <div className="h-[2px] w-full bg-gradient-to-r from-[#facc15] via-[#38bdf8] to-transparent" />
 
         <div className="p-5 sm:p-6 space-y-5">
@@ -84,7 +84,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             <button
               type="button"
               onClick={() => onOpenPanel('lobby')}
-              className="flex items-center gap-2.5 p-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-left transition-colors cursor-pointer"
+              className="flex items-center gap-2.5 p-3 rounded-xl ui-surface-card border text-left transition-colors cursor-pointer"
             >
               <Gamepad2 className="w-4 h-4 text-[#38bdf8] shrink-0" />
               <span className="font-display font-semibold text-xs text-[#f8fafc] truncate">
@@ -95,7 +95,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             <button
               type="button"
               onClick={() => onOpenPanel('friends')}
-              className="flex items-center gap-2.5 p-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-left transition-colors cursor-pointer"
+              className="flex items-center gap-2.5 p-3 rounded-xl ui-surface-card border text-left transition-colors cursor-pointer"
             >
               <Users className="w-4 h-4 text-[#4ade80] shrink-0" />
               <span className="font-display font-semibold text-xs text-[#f8fafc] truncate">
@@ -106,7 +106,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             <button
               type="button"
               onClick={() => onOpenPanel('character')}
-              className="flex items-center gap-2.5 p-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-left transition-colors cursor-pointer"
+              className="flex items-center gap-2.5 p-3 rounded-xl ui-surface-card border text-left transition-colors cursor-pointer"
             >
               <UserRound className="w-4 h-4 text-[#f472b6] shrink-0" />
               <span className="font-display font-semibold text-xs text-[#f8fafc] truncate">
@@ -117,7 +117,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             <button
               type="button"
               onClick={() => onOpenPanel('blueprint')}
-              className="flex items-center gap-2.5 p-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-left transition-colors cursor-pointer"
+              className="flex items-center gap-2.5 p-3 rounded-xl ui-surface-card border text-left transition-colors cursor-pointer"
             >
               <MapIcon className="w-4 h-4 text-[#facc15] shrink-0" />
               <span className="font-display font-semibold text-xs text-[#f8fafc] truncate">
@@ -127,13 +127,13 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           </div>
 
           {/* Secondary Utility Actions */}
-          <div className="pt-2 border-t border-white/8 space-y-2">
+          <div className="pt-2 border-t border-white/10 space-y-2">
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 data-testid="pause-settings-btn"
                 onClick={() => onOpenPanel('settings')}
-                className="py-2.5 px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-[#e2e8f0] font-display font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                className="py-2.5 px-3 rounded-lg ui-surface-card border text-[#e2e8f0] font-display font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Settings className="w-3.5 h-3.5 text-[#94a3b8]" />
                 <span>Settings</span>
@@ -142,7 +142,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenPanel('handbook')}
-                className="py-2.5 px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-[#e2e8f0] font-display font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                className="py-2.5 px-3 rounded-lg ui-surface-card border text-[#e2e8f0] font-display font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <BookOpen className="w-3.5 h-3.5 text-[#fde047]" />
                 <span>Handbook</span>
@@ -153,7 +153,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               <button
                 type="button"
                 onClick={onResetPosition}
-                className="py-2.5 px-3 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/8 text-[#cbd5e1] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                className="py-2.5 px-3 rounded-lg ui-surface-well hover:bg-[#162236] border text-[#cbd5e1] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Respawn</span>
@@ -162,7 +162,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               <button
                 type="button"
                 onClick={onReturnTitle}
-                className="py-2.5 px-3 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/8 text-[#94a3b8] hover:text-white text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                className="py-2.5 px-3 rounded-lg ui-surface-well hover:bg-[#162236] border text-[#94a3b8] hover:text-white text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Home className="w-3.5 h-3.5" />
                 <span>Main Menu</span>

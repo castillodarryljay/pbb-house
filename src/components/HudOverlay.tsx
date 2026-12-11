@@ -226,7 +226,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(
           {/* Top-Right Compact 3-Control Cluster (Camera · Audio · Pause) */}
           <div
             data-testid="hud-top-right"
-            className="flex items-center gap-1 p-1 rounded-xl bg-[#070c16]/78 backdrop-blur-md border border-white/12 shadow-[0_8px_24px_rgba(0,0,0,0.4)] shrink-0 pointer-events-auto"
+            className="flex items-center gap-1 p-1 rounded-xl ui-surface-hud border shadow-[0_8px_28px_rgba(0,0,0,0.5)] shrink-0 pointer-events-auto"
           >
             <button
               type="button"
@@ -317,7 +317,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(
                 <div
                   role="status"
                   data-testid="offline-indicator"
-                  className="px-3 py-1 rounded-lg bg-[#451a03]/88 backdrop-blur-sm border border-[#f59e0b]/60 text-[11px] font-medium text-[#fef3c7] flex items-center gap-1.5 shadow-lg max-w-full truncate"
+                  className="px-3 py-1 rounded-lg ui-surface-alert-warn border border-[#f59e0b]/70 text-[11px] font-medium text-[#fef3c7] flex items-center gap-1.5 shadow-lg max-w-full truncate"
                 >
                   <WifiOff className="w-3.5 h-3.5 text-[#fbbf24] shrink-0" />
                   <span className="truncate">Offline · Solo modes &amp; local cache active</span>
@@ -327,7 +327,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(
                 <div
                   role="status"
                   data-testid="hud-toast"
-                  className="game-panel-enter px-3.5 py-1.5 rounded-lg bg-[#070c16]/88 backdrop-blur-md border border-[#38bdf8]/50 text-xs text-[#f8fafc] font-medium shadow-lg max-w-full truncate"
+                  className="game-panel-enter px-3.5 py-1.5 rounded-lg ui-surface-drawer border border-[#38bdf8]/60 text-xs text-[#f8fafc] font-medium shadow-lg max-w-full truncate"
                 >
                   {toastMessage}
                 </div>

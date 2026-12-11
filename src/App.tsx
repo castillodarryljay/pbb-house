@@ -14,6 +14,7 @@ import { HandbookModal } from './components/HandbookModal';
 import { HudOverlay, type RadarMarker } from './components/HudOverlay';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PauseModal } from './components/PauseModal';
+import { ProfileCustomizerModal } from './components/ProfileCustomizerModal';
 import { SettingsModal } from './components/SettingsModal';
 import { TitleOverlay } from './components/TitleOverlay';
 import { MatchOutcomeModal, VotingMeetingModal } from './components/VotingMeetingModal';
@@ -84,6 +85,7 @@ import {
   subscribeLobbySession,
   transitionCountdownToPlaying,
   triggerLobbySabotage,
+  updateUserIdentity,
 } from './services/firebaseService';
 import {
   getEffectivePresenceStatus,
@@ -306,9 +308,10 @@ export default function App() {
   const [lobbyPlayers, setLobbyPlayers] = useState<LobbyPlayerRecord[]>([]);
   const [lobbyEvents, setLobbyEvents] = useState<LobbyEventRecord[]>([]);
 
-  // Solo / Offline Challenge State & Pose Tray
+  // Solo / Offline Challenge State, Pose Tray & Profile Customizer
   const [soloChallenge, setSoloChallenge] = useState<SoloChallengeState | null>(null);
   const [poseTrayOpen, setPoseTrayOpen] = useState(false);
+  const [profileEditorOpen, setProfileEditorOpen] = useState(false);
 
   const telemetryRef = useRef(telemetry);
   telemetryRef.current = telemetry;
@@ -1369,20 +1372,58 @@ export default function App() {
     await saveUserProfileChibi(
       userProfile.uid,
       userProfile.displayName,
-      userProfile.email,
+      '',
       userProfile.photoURL,
       chibiConfigRef.current,
       userProfile.stats,
     );
-    showToast('Customized Chibi saved to your Google Account!');
+    showToast('Customized Chibi saved to your cloud profile!');
   }, [userProfile, showToast]);
+
+  const handleSaveIdentity = useCallback(
+    async (nextUsername: string, nextAvatar: string) => {
+      if (!userProfile) throw new Error('Sign in first to customize your profile.');
+      const saved = await updateUserIdentity(
+        userProfile.uid,
+        nextUsername,
+        nextAvatar,
+        lobbyRef.current?.code ?? null,
+      );
+      setUserProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              displayName: saved.displayName,
+              email: '',
+              photoURL: saved.photoURL,
+            }
+          : prev,
+      );
+      setPublicProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              displayName: saved.displayName,
+              photoURL: saved.photoURL,
+            }
+          : prev,
+      );
+      setChibiConfig((prev) => ({ ...prev, name: saved.displayName.slice(0, 18) }));
+      showToast('Profile username & avatar updated!');
+    },
+    [userProfile, showToast],
+  );
 
   const handleCreateLobby = useCallback(
     async (mode: GameModeId) => {
-      if (!firebaseUser) throw new Error('Sign in with Google first.');
+      if (!userProfile) throw new Error('Sign in with Google first.');
       setSoloChallenge(null);
       const code = await createMultiplayerLobby(
-        firebaseUser,
+        {
+          uid: userProfile.uid,
+          displayName: userProfile.displayName,
+          photoURL: userProfile.photoURL,
+        },
         chibiConfigRef.current,
         telemetryRef.current,
         mode,
@@ -1390,23 +1431,27 @@ export default function App() {
       setActiveLobbyCode(code);
       showToast(`Created PBB House Room ${code}!`);
     },
-    [firebaseUser, showToast],
+    [userProfile, showToast],
   );
 
   const handleJoinLobby = useCallback(
     async (rawCode: string) => {
-      if (!firebaseUser) throw new Error('Sign in with Google first.');
+      if (!userProfile) throw new Error('Sign in with Google first.');
       setSoloChallenge(null);
       const code = await joinMultiplayerLobby(
         rawCode,
-        firebaseUser,
+        {
+          uid: userProfile.uid,
+          displayName: userProfile.displayName,
+          photoURL: userProfile.photoURL,
+        },
         chibiConfigRef.current,
         telemetryRef.current,
       );
       setActiveLobbyCode(code);
       showToast(`Joined Room ${code}!`);
     },
-    [firebaseUser, showToast],
+    [userProfile, showToast],
   );
 
   const handleLeaveLobby = useCallback(async () => {
@@ -1483,13 +1528,17 @@ export default function App() {
 
   const handleInviteFriendToGame = useCallback(
     async (friend: FriendEdgeRecord, modeIfCreating: GameModeId) => {
-      if (!firebaseUser || !publicProfile) throw new Error('Sign in with Google first.');
+      if (!userProfile || !publicProfile) throw new Error('Sign in with Google first.');
       let roomCode = lobbyRef.current?.code ?? '';
       let mode: GameModeId = lobbyRef.current?.mode ?? modeIfCreating;
       if (!roomCode) {
         setSoloChallenge(null);
         roomCode = await createMultiplayerLobby(
-          firebaseUser,
+          {
+            uid: userProfile.uid,
+            displayName: userProfile.displayName,
+            photoURL: userProfile.photoURL,
+          },
           chibiConfigRef.current,
           telemetryRef.current,
           modeIfCreating,
@@ -1506,19 +1555,23 @@ export default function App() {
       );
       showToast(`Sent ${GAME_MODES[mode].shortName} invite to ${friend.displayName}!`);
     },
-    [firebaseUser, publicProfile, showToast],
+    [userProfile, publicProfile, showToast],
   );
 
   const handleJoinFriendRoom = useCallback(
     async (roomCode: string) => {
-      if (!firebaseUser) throw new Error('Sign in with Google first.');
+      if (!userProfile) throw new Error('Sign in with Google first.');
       if (activeLobbyCode && activeLobbyCode !== roomCode) {
-        await leaveMultiplayerLobby(activeLobbyCode, firebaseUser.uid).catch(() => {});
+        await leaveMultiplayerLobby(activeLobbyCode, userProfile.uid).catch(() => {});
       }
       setSoloChallenge(null);
       const joinedCode = await joinMultiplayerLobby(
         roomCode,
-        firebaseUser,
+        {
+          uid: userProfile.uid,
+          displayName: userProfile.displayName,
+          photoURL: userProfile.photoURL,
+        },
         chibiConfigRef.current,
         telemetryRef.current,
       );
@@ -1528,7 +1581,7 @@ export default function App() {
       setActivePanel('lobby');
       showToast(`Joined friend's Room ${joinedCode}!`);
     },
-    [firebaseUser, activeLobbyCode, showToast],
+    [userProfile, activeLobbyCode, showToast],
   );
 
   const handleAcceptGameInvite = useCallback(
@@ -1670,6 +1723,7 @@ export default function App() {
             setActivePanel('settings');
           }}
           activeLobbyCode={activeLobbyCode}
+          userUid={userProfile?.uid ?? null}
           userDisplayName={userProfile?.displayName ?? null}
           userPhotoURL={userProfile?.photoURL ?? null}
           onlineFriendsCount={onlineFriendsCount}
@@ -1792,6 +1846,8 @@ export default function App() {
             }
           }}
           friendUids={friendUids}
+          friendCode={publicProfile?.friendCode ?? null}
+          onEditProfile={() => setProfileEditorOpen(true)}
           onOpenFriends={() => setActivePanel('friends')}
           onAddFriendByUid={handleSendFriendRequestByUid}
           onClose={() => setActivePanel('none')}
@@ -1821,7 +1877,19 @@ export default function App() {
           onJoinFriendRoom={handleJoinFriendRoom}
           onAcceptGameInvite={handleAcceptGameInvite}
           onDeclineGameInvite={handleDeclineGameInvite}
+          onEditProfile={() => setProfileEditorOpen(true)}
           onClose={() => setActivePanel('none')}
+        />
+      )}
+
+      {profileEditorOpen && userProfile && (
+        <ProfileCustomizerModal
+          uid={userProfile.uid}
+          currentUsername={userProfile.displayName}
+          currentAvatar={userProfile.photoURL}
+          friendCode={publicProfile?.friendCode ?? null}
+          onSave={handleSaveIdentity}
+          onClose={() => setProfileEditorOpen(false)}
         />
       )}
 

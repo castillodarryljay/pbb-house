@@ -6,6 +6,7 @@ import {
   Link2,
   LogIn,
   Mail,
+  Pencil,
   Play,
   Send,
   Trash2,
@@ -33,6 +34,7 @@ import {
   type PublicPlayerProfile,
 } from '../engine/friendsTypes';
 import { GamePanelShell, GameSegmentedTabs } from './ui/GamePanelShell';
+import { PlayerAvatar } from './ui/PlayerAvatar';
 
 interface FriendsModalProps {
   isOnline: boolean;
@@ -56,6 +58,7 @@ interface FriendsModalProps {
   onJoinFriendRoom: (roomCode: string) => Promise<void>;
   onAcceptGameInvite: (invite: GameInviteRecord) => Promise<void>;
   onDeclineGameInvite: (inviteId: string) => Promise<void>;
+  onEditProfile?: () => void;
   onClose: () => void;
 }
 
@@ -113,6 +116,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   onJoinFriendRoom,
   onAcceptGameInvite,
   onDeclineGameInvite,
+  onEditProfile,
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<FriendsTab>(() =>
@@ -258,31 +262,40 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                 <div className="rounded-xl bg-[#0d1a30]/90 border border-[#22c55e]/30 p-3 flex flex-col justify-between gap-2">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      {profile.photoURL ? (
-                        <img
-                          src={profile.photoURL}
-                          alt={profile.displayName}
-                          referrerPolicy="no-referrer"
-                          className="w-8 h-8 rounded-full object-cover border border-[#22c55e]"
-                        />
-                      ) : (
-                        <div className="w-8 h-8 rounded-full bg-[#17304d] border border-[#22c55e] flex items-center justify-center text-xs font-bold text-[#4ade80]">
-                          {profile.displayName.slice(0, 1).toUpperCase()}
-                        </div>
-                      )}
+                      <PlayerAvatar
+                        avatar={profile.photoURL}
+                        name={profile.displayName}
+                        uid={profile.uid}
+                        size="md"
+                        statusDotClass="bg-[#22c55e]"
+                      />
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-white truncate">
                           {profile.displayName}
                         </div>
                         <div className="flex items-center gap-1.5 text-[10px] text-[#4ade80]">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#22c55e]" />
-                          <span>{lobby ? `In Room ${lobby.code}` : 'Online in House'}</span>
+                          <span className="truncate">
+                            {lobby ? `In Room ${lobby.code}` : 'Online · Gmail Hidden'}
+                          </span>
                         </div>
                       </div>
                     </div>
-                    <span className="font-mono-tech text-[9px] uppercase tracking-widest text-[#94a3b8]">
-                      My Code
-                    </span>
+                    {onEditProfile ? (
+                      <button
+                        type="button"
+                        data-testid="friends-edit-profile-btn"
+                        onClick={onEditProfile}
+                        title="Edit Username & Profile Picture"
+                        className="px-2 py-1 rounded-md bg-[#38bdf8]/15 hover:bg-[#38bdf8]/25 border border-[#38bdf8]/45 text-[10px] font-bold text-[#7dd3fc] flex items-center gap-1 cursor-pointer shrink-0"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        <span>Avatar</span>
+                      </button>
+                    ) : (
+                      <span className="font-mono-tech text-[9px] uppercase tracking-widest text-[#94a3b8]">
+                        My ID
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-[#060c18] border border-white/10">
@@ -484,28 +497,23 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                             className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 p-2.5 rounded-xl bg-[#0c172b]/90 border border-white/10 hover:border-white/20 transition-colors"
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
-                              <div className="relative shrink-0">
-                                {friend.photoURL ? (
-                                  <img
-                                    src={friend.photoURL}
-                                    alt={friend.displayName}
-                                    referrerPolicy="no-referrer"
-                                    className="w-10 h-10 rounded-full object-cover border border-white/20"
-                                  />
-                                ) : (
-                                  <div className="w-10 h-10 rounded-full bg-[#17304d] border border-white/20 flex items-center justify-center font-bold text-sm text-[#7dd3fc]">
-                                    {friend.displayName.slice(0, 1).toUpperCase()}
-                                  </div>
-                                )}
-                                <span
-                                  className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#0c172b] ${meta.dot}`}
-                                />
-                              </div>
+                              <PlayerAvatar
+                                avatar={presence?.photoURL || friend.photoURL}
+                                name={presence?.displayName || friend.displayName}
+                                uid={friend.friendUid}
+                                size="md"
+                                statusDotClass={meta.dot}
+                              />
                               <div className="min-w-0">
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
                                   <span className="font-display font-bold text-sm text-white truncate">
                                     {presence?.displayName || friend.displayName}
                                   </span>
+                                  {(presence?.friendCode || friend.friendCode) && (
+                                    <span className="font-mono-tech text-[10px] text-[#facc15]/85">
+                                      #{formatFriendCode(presence?.friendCode || friend.friendCode)}
+                                    </span>
+                                  )}
                                   <span className={`font-mono-tech text-[10px] font-semibold ${meta.text}`}>
                                     {meta.label}
                                   </span>
@@ -623,24 +631,18 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                           className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-[#0c172b]/95 border border-[#38bdf8]/35"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
-                            {req.fromPhotoURL ? (
-                              <img
-                                src={req.fromPhotoURL}
-                                alt={req.fromName}
-                                referrerPolicy="no-referrer"
-                                className="w-9 h-9 rounded-full object-cover border border-[#38bdf8]/60"
-                              />
-                            ) : (
-                              <div className="w-9 h-9 rounded-full bg-[#17304d] flex items-center justify-center font-bold text-xs text-[#7dd3fc]">
-                                {req.fromName.slice(0, 1).toUpperCase()}
-                              </div>
-                            )}
+                            <PlayerAvatar
+                              avatar={req.fromPhotoURL}
+                              name={req.fromName}
+                              uid={req.fromUid}
+                              size="md"
+                            />
                             <div className="min-w-0">
                               <div className="font-display font-bold text-sm text-white truncate">
                                 {req.fromName}
                               </div>
-                              <div className="font-mono-tech text-[10px] text-[#94a3b8]">
-                                Code: {formatFriendCode(req.fromFriendCode)}
+                              <div className="font-mono-tech text-[10px] text-[#facc15]/90">
+                                ID: {formatFriendCode(req.fromFriendCode)}
                               </div>
                             </div>
                           </div>
@@ -748,18 +750,12 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2.5 min-w-0">
-                              {inv.fromPhotoURL ? (
-                                <img
-                                  src={inv.fromPhotoURL}
-                                  alt={inv.fromName}
-                                  referrerPolicy="no-referrer"
-                                  className="w-9 h-9 rounded-full object-cover border border-[#facc15]"
-                                />
-                              ) : (
-                                <div className="w-9 h-9 rounded-full bg-[#33270d] border border-[#facc15] flex items-center justify-center font-bold text-xs text-[#facc15]">
-                                  {inv.fromName.slice(0, 1).toUpperCase()}
-                                </div>
-                              )}
+                              <PlayerAvatar
+                                avatar={inv.fromPhotoURL}
+                                name={inv.fromName}
+                                uid={inv.fromUid}
+                                size="md"
+                              />
                               <div className="min-w-0">
                                 <div className="text-xs font-bold text-white truncate">
                                   {inv.fromName}{' '}

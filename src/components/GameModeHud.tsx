@@ -231,7 +231,7 @@ export const GameModeHud: React.FC<GameModeHudProps> = ({
 
       {/* Seeker Fair Countdown Blindfold Veil (Hide & Seek / Freeze Tag) */}
       {isSeekerVeiled && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center p-6 bg-[#050a14]/92 backdrop-blur-md pointer-events-none">
+        <div className="fixed inset-0 z-30 flex items-center justify-center p-6 ui-backdrop pointer-events-none">
           <div className="max-w-md text-center space-y-3">
             <div className="text-xs font-mono-tech uppercase tracking-[0.26em] text-[#facc15]">
               {activeMode === 'freeze_tag' ? 'PBB Freeze Tag · Countdown' : 'PBB Hide & Seek · Countdown'}
@@ -257,7 +257,7 @@ export const GameModeHud: React.FC<GameModeHudProps> = ({
         style={{ top: matchTopOffset }}
       >
         <div
-          className="px-3.5 py-1.5 rounded-xl bg-[#080e1a]/82 backdrop-blur-md border border-white/15 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 shadow-[0_10px_28px_rgba(0,0,0,0.45)]"
+          className="px-3.5 py-1.5 rounded-xl ui-surface-hud border flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 shadow-[0_10px_28px_rgba(0,0,0,0.52)]"
           style={{ borderTop: `2px solid ${meta.accentHex}` }}
         >
           <span className="text-xs font-display font-bold text-[#f8fafc] whitespace-nowrap">
@@ -357,12 +357,12 @@ export const GameModeHud: React.FC<GameModeHudProps> = ({
         {kuyaLightPhase && (
           <div
             data-testid="kuya-says-signal"
-            className={`px-4 py-1.5 rounded-xl border backdrop-blur-md font-display font-extrabold text-xs sm:text-sm tracking-wider uppercase flex items-center gap-2.5 shadow-xl ${
+            className={`px-4 py-1.5 rounded-xl border font-display font-extrabold text-xs sm:text-sm tracking-wider uppercase flex items-center gap-2.5 shadow-xl ${
               kuyaLightPhase === 'green'
-                ? 'bg-[#052e16]/90 border-[#22c55e] text-[#86efac]'
+                ? 'ui-surface-alert-success border-[#22c55e] text-[#86efac]'
                 : kuyaLightPhase === 'yellow'
-                  ? 'bg-[#451a03]/92 border-[#facc15] text-[#fef08a]'
-                  : 'bg-[#450a0a]/94 border-[#ef4444] text-[#fecaca]'
+                  ? 'ui-surface-alert-warn border-[#facc15] text-[#fef08a]'
+                  : 'ui-surface-alert-danger border-[#ef4444] text-[#fecaca]'
             }`}
           >
             <span
@@ -389,7 +389,7 @@ export const GameModeHud: React.FC<GameModeHudProps> = ({
 
         {/* Frozen Runner Banner */}
         {isFrozenRunner && (
-          <div className="px-4 py-1.5 rounded-xl bg-[#083344]/92 backdrop-blur-md border border-[#22d3ee] text-xs font-display font-bold text-[#cffafe] flex items-center gap-2 shadow-xl">
+          <div className="px-4 py-1.5 rounded-xl ui-surface-alert-info border border-[#22d3ee] text-xs font-display font-bold text-[#cffafe] flex items-center gap-2 shadow-xl">
             <Snowflake className="w-4 h-4 text-[#22d3ee] shrink-0" />
             <span>YOU ARE FROZEN — Wait for a free Runner to rescue you!</span>
           </div>
@@ -397,7 +397,7 @@ export const GameModeHud: React.FC<GameModeHudProps> = ({
 
         {/* Sabotage Alert Banner */}
         {sabotageActive && (
-          <div className="px-3.5 py-1.5 rounded-xl bg-[#7f1d1d]/92 backdrop-blur-md border border-[#ef4444] text-[11px] font-semibold text-[#fee2e2] flex items-center gap-1.5 shadow-xl">
+          <div className="px-3.5 py-1.5 rounded-xl ui-surface-alert-danger border border-[#ef4444] text-[11px] font-semibold text-[#fee2e2] flex items-center gap-1.5 shadow-xl">
             <AlertTriangle className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
             <span className="truncate">
               {lobby!.sabotage === 'lights_out'
@@ -409,7 +409,7 @@ export const GameModeHud: React.FC<GameModeHudProps> = ({
 
         {/* Solo Outcome Card */}
         {soloChallenge?.status === 'ended' && (
-          <div className="w-full max-w-sm p-4 rounded-xl bg-[#090f1d]/95 backdrop-blur-md border border-[#facc15]/80 text-center space-y-3 shadow-2xl">
+          <div className="w-full max-w-sm p-4 rounded-xl ui-surface-modal border border-[#facc15]/80 text-center space-y-3 shadow-2xl">
             <div className="w-10 h-10 mx-auto rounded-full bg-[#facc15]/15 border border-[#facc15]/60 flex items-center justify-center">
               <Award className="w-5 h-5 text-[#facc15]" />
             </div>
@@ -455,7 +455,7 @@ export const GameModeHud: React.FC<GameModeHudProps> = ({
           }}
         >
           {assignedTasks.length > 0 && (
-            <div className="w-full rounded-xl bg-[#080e1a]/80 backdrop-blur-md border border-white/14 overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.42)]">
+            <div className="w-full rounded-xl ui-surface-hud border overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.48)]">
               <button
                 type="button"
                 onClick={() => setTasksOpen((v) => !v)}
@@ -514,7 +514,7 @@ export const GameModeHud: React.FC<GameModeHudProps> = ({
           )}
 
           {isImpostor && lobby?.status === 'playing' && (
-            <div className="w-full rounded-xl bg-[#200b10]/88 backdrop-blur-md border border-[#ef4444]/75 p-2.5 space-y-2 shadow-[0_10px_28px_rgba(0,0,0,0.5)]">
+            <div className="w-full rounded-xl ui-surface-alert-danger border border-[#ef4444]/80 p-2.5 space-y-2 shadow-[0_10px_28px_rgba(0,0,0,0.55)]">
               <div className="flex items-center justify-between text-[10px] font-mono-tech uppercase text-[#fca5a5]">
                 <span className="flex items-center gap-1">
                   <Swords className="w-3 h-3 text-[#ef4444]" /> Impostor
@@ -557,7 +557,7 @@ export const GameModeHud: React.FC<GameModeHudProps> = ({
           {recentFeed.map((ev) => (
             <div
               key={ev.id}
-              className="px-2.5 py-1 rounded-lg bg-[#080e1a]/72 backdrop-blur-sm border border-white/10 text-[11px] text-[#e2e8f0] leading-snug truncate shadow"
+              className="px-2.5 py-1 rounded-lg ui-surface-hud border text-[11px] text-[#e2e8f0] leading-snug truncate shadow"
             >
               <span className="font-mono-tech text-[9px] text-[#facc15] mr-1.5 uppercase">
                 {ev.type}

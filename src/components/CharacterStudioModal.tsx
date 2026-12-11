@@ -234,7 +234,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
       >
         {/* Top Row: Character Identity & Reset Angle */}
         <div className="flex items-start justify-between gap-2">
-          <div className="px-2.5 py-1.5 rounded-md bg-[#0c121d] border border-[#334155] min-w-0 max-w-[72%]">
+          <div className="px-2.5 py-1.5 rounded-lg ui-surface-hud border min-w-0 max-w-[72%] shadow-lg">
             <div className="text-[10px] font-mono-tech uppercase tracking-wider text-[#38bdf8] truncate">
               Live 3D Chibi · True-to-Size
             </div>
@@ -250,7 +250,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
             type="button"
             onClick={onResetPreviewAngle}
             title="Reset 360° preview angle"
-            className="px-2.5 py-2 rounded-md bg-[#0c121d] border border-[#334155] text-xs text-[#cbd5e1] hover:text-white hover:border-[#38bdf8] flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-2.5 py-2 rounded-lg ui-surface-hud border text-xs text-[#e2e8f0] hover:text-white hover:border-[#38bdf8] flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer shadow-lg"
           >
             <RotateCcw className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">Center</span>
@@ -259,7 +259,7 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
 
         {/* Bottom Row: POV/Chase Cam Switch + Randomize */}
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <div className="inline-flex flex-row flex-nowrap items-center rounded-md bg-[#0c121d] border border-[#334155] p-0.5 shrink-0">
+          <div className="inline-flex flex-row flex-nowrap items-center rounded-lg ui-surface-hud border p-0.5 shrink-0 shadow-lg">
             <button
               type="button"
               data-testid="studio-cam-chase"
@@ -292,28 +292,28 @@ export const CharacterStudioModal: React.FC<CharacterStudioModalProps> = ({
             type="button"
             data-testid="studio-randomize-btn"
             onClick={() => onChange(randomizeChibiConfig(config.name))}
-            className="px-2.5 py-1.5 rounded-md bg-[#0c121d] border border-[#334155] hover:border-[#facc15] text-xs font-medium text-[#f8fafc] flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0"
+            className="px-2.5 py-1.5 rounded-lg ui-surface-hud border hover:border-[#facc15] text-xs font-medium text-[#f8fafc] flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0 shadow-lg"
           >
             <Shuffle className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
             <span>Randomize</span>
           </button>
 
-          <span className="hidden lg:inline text-[11px] font-mono-tech text-[#e2e8f0] bg-[#0c121d] px-2.5 py-1.5 rounded border border-[#334155]">
+          <span className="hidden lg:inline text-[11px] font-mono-tech text-[#e2e8f0] ui-surface-hud px-2.5 py-1.5 rounded-lg border shadow-lg">
             Drag to spin 360°
           </span>
         </div>
       </div>
 
-      {/* Docked Customizer Studio Panel (Side Drawer on Landscape/Desktop, Solid Bottom Sheet on Portrait) */}
+      {/* Docked Customizer Studio Panel (Side Drawer on Landscape/Desktop, Frosted Bottom Sheet on Portrait) */}
       <aside
-        className={`bg-[#0b111c] border-[#334155] flex flex-col pointer-events-auto shadow-2xl shrink-0 ${
+        className={`ui-surface-modal flex flex-col pointer-events-auto shadow-2xl shrink-0 ${
           isSideBySide
             ? 'w-[315px] sm:w-[350px] lg:w-[410px] h-full border-l'
             : 'w-full h-[50vh] border-t'
         }`}
       >
         {/* Panel Header */}
-        <div className="px-3.5 py-2.5 border-b border-[#1e293b] bg-[#0b111c] flex items-center justify-between gap-2 shrink-0">
+        <div className="px-3.5 py-2.5 border-b ui-surface-header flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0">
             <h2 className="font-display font-bold text-sm sm:text-base text-white leading-tight truncate">
               Chibi Character Studio

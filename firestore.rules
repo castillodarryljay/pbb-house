@@ -54,6 +54,16 @@ service cloud.firestore {
         );
     }
 
+    function isValidAvatar(val) {
+      return val is string
+        && val.size() <= 8192
+        && (
+          val == ''
+          || val.matches('^avatar:v1:[a-z0-9_]+:[a-z0-9_]+:[a-z0-9_]+$')
+          || val.matches('^data:image/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$')
+        );
+    }
+
     function isValidUserProfile(data) {
       return data.keys().hasAll([
           'uid', 'displayName', 'email', 'photoURL',
@@ -67,7 +77,7 @@ service cloud.firestore {
         && data.uid == request.auth.uid
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
         && data.email is string && data.email.size() <= 120
-        && data.photoURL is string && data.photoURL.size() <= 500
+        && isValidAvatar(data.photoURL)
         && data.chibiConfig is map
         && data.chibiConfig.keys().size() <= 24
         && data.stats is map
@@ -142,7 +152,7 @@ service cloud.firestore {
         && isValidId(data.uid)
         && data.uid == playerUid
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
-        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.photoURL is string && data.photoURL.size() <= 8192
         && data.chibiConfig is map
         && data.chibiConfig.keys().size() <= 24
         && data.role in ['housemate', 'seeker', 'hider', 'impostor', 'kuya']
@@ -198,7 +208,7 @@ service cloud.firestore {
         && data.uid == request.auth.uid
         && isValidFriendCode(data.friendCode)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
-        && data.photoURL is string && data.photoURL.size() <= 500
+        && isValidAvatar(data.photoURL)
         && data.status in ['online', 'in_lobby', 'in_game', 'offline']
         && data.roomCode is string && data.roomCode.size() <= 6
         && data.roomMode in [
@@ -226,7 +236,7 @@ service cloud.firestore {
         && isValidId(data.friendUid)
         && data.friendUid == friendUid
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
-        && data.photoURL is string && data.photoURL.size() <= 500
+        && isValidAvatar(data.photoURL)
         && isValidFriendCode(data.friendCode)
         && data.addedAt is timestamp;
     }
@@ -249,10 +259,10 @@ service cloud.firestore {
         && data.fromUid != data.toUid
         && requestId == (data.fromUid + '__' + data.toUid)
         && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 50
-        && data.fromPhotoURL is string && data.fromPhotoURL.size() <= 500
+        && data.fromPhotoURL is string && data.fromPhotoURL.size() <= 8192
         && data.fromFriendCode is string && data.fromFriendCode.size() <= 8
         && data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 50
-        && data.toPhotoURL is string && data.toPhotoURL.size() <= 500
+        && data.toPhotoURL is string && data.toPhotoURL.size() <= 8192
         && data.toFriendCode is string && data.toFriendCode.size() <= 8
         && data.status in ['pending', 'accepted', 'declined']
         && data.createdAt is timestamp
@@ -276,7 +286,7 @@ service cloud.firestore {
         && isValidId(data.toUid)
         && data.fromUid != data.toUid
         && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 50
-        && data.fromPhotoURL is string && data.fromPhotoURL.size() <= 500
+        && data.fromPhotoURL is string && data.fromPhotoURL.size() <= 8192
         && isValidRoomCode(data.roomCode)
         && data.mode in [
           'free_roam', 'hide_and_seek', 'freeze_tag',
@@ -400,6 +410,8 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(requestId)
         && isValidFriendRequest(incoming(), requestId)
+        && isValidAvatar(incoming().fromPhotoURL)
+        && isValidAvatar(incoming().toPhotoURL)
         && incoming().fromUid == request.auth.uid
         && incoming().status == 'pending'
         && incoming().createdAt == request.time
@@ -432,6 +444,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(inviteId)
         && isValidGameInvite(incoming(), inviteId)
+        && isValidAvatar(incoming().fromPhotoURL)
         && incoming().fromUid == request.auth.uid
         && incoming().status == 'pending'
         && incoming().createdAt == request.time
@@ -533,6 +546,7 @@ service cloud.firestore {
           && playerUid == request.auth.uid
           && lobbyExists(roomCode)
           && isValidLobbyPlayer(incoming(), playerUid)
+          && isValidAvatar(incoming().photoURL)
           && incoming().updatedAt == request.time;
         allow update: if isVerifiedUser()
           && isValidRoomCode(roomCode)
@@ -550,6 +564,10 @@ service cloud.firestore {
                 'x', 'y', 'z', 'yaw', 'crouching', 'posture', 'pose', 'jumping', 'sprinting', 'roomId',
                 'violations', 'alive', 'completedTaskIds', 'voteTargetUid', 'lastKillAtMs', 'updatedAt'
               ])
+              && (
+                !incoming().diff(existing()).affectedKeys().hasAny(['photoURL'])
+                || isValidAvatar(incoming().photoURL)
+              )
               && (
                 !incoming().diff(existing()).affectedKeys().hasAny(['alive'])
                 || incoming().alive == false

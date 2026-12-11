@@ -46,10 +46,10 @@ export const TouchControlsPad: React.FC<TouchControlsPadProps> = ({
           aria-label={telemetry.crouching ? 'Stand up from crouch' : 'Crouch'}
           className={`${
             isShortLandscape ? 'h-10 px-3' : 'h-11 px-3.5'
-          } rounded-full border backdrop-blur-sm text-[11px] font-display font-bold tracking-wide uppercase flex items-center justify-center shadow-lg transition-transform active:scale-95 cursor-pointer ${
+          } rounded-full border text-[11px] font-display font-bold tracking-wide uppercase flex items-center justify-center shadow-lg transition-transform active:scale-95 cursor-pointer ${
             telemetry.crouching
               ? 'bg-[#facc15] border-[#fef08a] text-[#08101c]'
-              : 'bg-[#080d18]/80 border-white/18 text-[#e2e8f0]'
+              : 'ui-surface-touch border-[#475569] text-[#f1f5f9]'
           }`}
         >
           {telemetry.crouching ? 'Stand' : 'Crouch'}
@@ -65,10 +65,10 @@ export const TouchControlsPad: React.FC<TouchControlsPadProps> = ({
           aria-label="Interact with object"
           className={`${
             isShortLandscape ? 'min-w-[68px] h-11 px-3' : 'min-w-[78px] h-12 px-3.5'
-          } rounded-full border backdrop-blur-sm font-display font-bold text-xs tracking-wide uppercase flex items-center justify-center gap-1.5 shadow-lg transition-transform active:scale-95 cursor-pointer ${
+          } rounded-full border font-display font-bold text-xs tracking-wide uppercase flex items-center justify-center gap-1.5 shadow-lg transition-transform active:scale-95 cursor-pointer ${
             hasActivePrompt
               ? promptStyle.btnClass
-              : 'bg-[#080d18]/80 border-white/18 text-[#cbd5e1]'
+              : 'ui-surface-touch border-[#475569] text-[#e2e8f0]'
           }`}
         >
           {renderPromptIcon(promptStyle.icon)}
@@ -87,10 +87,10 @@ export const TouchControlsPad: React.FC<TouchControlsPadProps> = ({
         aria-label={telemetry.posture !== 'standing' ? 'Stand up' : 'Jump'}
         className={`${
           isShortLandscape ? 'w-[126px] h-11' : 'w-[144px] h-12'
-        } rounded-full border backdrop-blur-sm font-display font-bold text-xs tracking-wider uppercase flex items-center justify-center gap-1.5 shadow-lg transition-transform active:scale-95 cursor-pointer ${
+        } rounded-full border font-display font-bold text-xs tracking-wider uppercase flex items-center justify-center gap-1.5 shadow-lg transition-transform active:scale-95 cursor-pointer ${
           telemetry.posture !== 'standing'
             ? 'bg-gradient-to-r from-[#facc15] to-[#f59e0b] border-[#fef08a] text-[#08101c]'
-            : 'bg-[#0b1526]/82 border-[#38bdf8]/50 active:bg-[#1e3a5f] text-[#f8fafc]'
+            : 'ui-surface-touch border-[#38bdf8] active:bg-[#1e3a5f] text-[#f8fafc]'
         }`}
       >
         <ArrowUp className="w-4 h-4 shrink-0" />

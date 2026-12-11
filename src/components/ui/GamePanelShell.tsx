@@ -64,16 +64,16 @@ export const GamePanelShell: React.FC<GamePanelShellProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-[#04070e]/78 backdrop-blur-md p-2.5 sm:p-4 select-none`}
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center ui-backdrop p-2.5 sm:p-4 select-none`}
     >
       <div
-        className={`game-panel-enter w-full ${maxWidthClass} max-h-[92dvh] flex flex-col rounded-xl bg-[#080d18]/96 border border-white/12 shadow-[0_28px_80px_rgba(0,0,0,0.72)] overflow-hidden`}
+        className={`game-panel-enter w-full ${maxWidthClass} max-h-[92dvh] flex flex-col rounded-xl ui-surface-modal border shadow-[0_28px_80px_rgba(0,0,0,0.78)] overflow-hidden`}
       >
         {/* Crisp top accent hairline */}
         <div className={`h-[2px] w-full bg-gradient-to-r ${ACCENT_TOP_RAIL[accent]} shrink-0`} />
 
         {/* Unified Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-white/8 bg-[#0b1220]/90 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 border-b ui-surface-header flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             {icon && (
               <div
@@ -125,7 +125,7 @@ export const GamePanelShell: React.FC<GamePanelShellProps> = ({
 
         {/* Optional Unified Footer */}
         {footer && (
-          <div className="px-4 sm:px-5 py-3 border-t border-white/8 bg-[#0b1220]/90 shrink-0">
+          <div className="px-4 sm:px-5 py-3 border-t ui-surface-header shrink-0">
             {footer}
           </div>
         )}
@@ -156,7 +156,7 @@ export function GameSegmentedTabs<T extends string>({
   testIdPrefix,
 }: GameSegmentedTabsProps<T>) {
   return (
-    <div className="flex items-center gap-1 p-1 rounded-lg bg-[#050912] border border-white/8">
+    <div className="flex items-center gap-1 p-1 rounded-lg ui-surface-well border">
       {tabs.map((t) => {
         const active = t.id === activeId;
         const badgeClass =

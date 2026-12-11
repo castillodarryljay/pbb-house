@@ -108,7 +108,7 @@ export const InteractPromptCard: React.FC<InteractPromptCardProps> = ({
         e.currentTarget.blur();
         onInteractClick();
       }}
-      className={`game-panel-enter pointer-events-auto flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#070c16]/88 backdrop-blur-md border ${promptStyle.accentBorder} shadow-[0_12px_32px_rgba(0,0,0,0.55)] max-w-[90vw] cursor-pointer transition-transform active:scale-95`}
+      className={`game-panel-enter pointer-events-auto flex items-center gap-2.5 px-3.5 py-2 rounded-xl ui-surface-drawer border ${promptStyle.accentBorder} shadow-[0_12px_32px_rgba(0,0,0,0.62)] max-w-[90vw] cursor-pointer transition-transform active:scale-95`}
     >
       <span
         className={`w-6 h-6 rounded-md font-mono-tech font-bold text-xs flex items-center justify-center shrink-0 ${promptStyle.keyBg}`}

@@ -91,11 +91,11 @@ export const ControlRoomModal: React.FC<ControlRoomModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="PBB House Control Room Console"
-      className="fixed inset-0 z-30 flex items-center justify-center p-2.5 sm:p-6 bg-[#070a10]/82"
+      className="fixed inset-0 z-30 flex items-center justify-center p-2.5 sm:p-6 ui-backdrop"
     >
-      <div className="w-full max-w-5xl max-h-[94dvh] flex flex-col rounded-lg bg-[#0d1420] border border-[#2d3b52] shadow-2xl overflow-hidden">
+      <div className="game-panel-enter w-full max-w-5xl max-h-[94dvh] flex flex-col rounded-xl ui-surface-modal border shadow-2xl overflow-hidden">
         {/* Header Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-[#1f2b3d] bg-[#101827]">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b ui-surface-header">
           <div className="flex items-center gap-3 min-w-0">
             <img
               src="/assets/aistudio/Pinoy_Big_Brother_eye__2025_.svg_e8903a32.png"

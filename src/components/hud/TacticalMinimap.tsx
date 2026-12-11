@@ -75,7 +75,7 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = ({
           }}
           aria-label="Open interactive blueprint floor plan"
           title="House Blueprint Map [M]"
-          className="bg-[#070c16]/80 backdrop-blur-md border border-white/12 hover:border-[#38bdf8]/70 rounded-xl p-1 transition-colors cursor-pointer shrink-0 shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
+          className="ui-surface-hud border hover:border-[#38bdf8]/75 rounded-xl p-1 transition-colors cursor-pointer shrink-0 shadow-[0_8px_28px_rgba(0,0,0,0.52)]"
         >
           <svg
             data-testid="hud-minimap-svg"
@@ -208,7 +208,7 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = ({
 
       {/* Clean, Minimal 2-Line Zone Header */}
       <div
-        className={`bg-[#070c16]/76 backdrop-blur-md border border-white/12 rounded-xl min-w-0 shadow-[0_8px_24px_rgba(0,0,0,0.4)] ${
+        className={`ui-surface-hud border rounded-xl min-w-0 shadow-[0_8px_28px_rgba(0,0,0,0.5)] ${
           isNarrowPortrait
             ? 'px-2.5 py-1.5 max-w-[132px]'
             : isShortLandscape

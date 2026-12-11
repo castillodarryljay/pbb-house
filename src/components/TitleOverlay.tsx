@@ -8,6 +8,7 @@ import {
   Users,
 } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
+import { PlayerAvatar } from './ui/PlayerAvatar';
 
 interface TitleOverlayProps {
   onStart: () => void;
@@ -17,6 +18,7 @@ interface TitleOverlayProps {
   onCustomizeChibi: () => void;
   onOpenSettings: () => void;
   activeLobbyCode?: string | null;
+  userUid?: string | null;
   userDisplayName?: string | null;
   userPhotoURL?: string | null;
   onlineFriendsCount?: number;
@@ -34,6 +36,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
   onCustomizeChibi,
   onOpenSettings,
   activeLobbyCode,
+  userUid,
   userDisplayName,
   userPhotoURL,
   onlineFriendsCount = 0,
@@ -73,7 +76,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
         <div className="flex items-center gap-1.5 shrink-0">
           <PWAInstallButton />
 
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#070c16]/85 backdrop-blur-md border border-white/12 shadow-lg">
+          <div className="flex items-center gap-1 p-1 rounded-xl ui-surface-hud border shadow-lg">
             <button
               type="button"
               onClick={(e) => {
@@ -83,16 +86,16 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               className="flex items-center gap-2 px-2.5 py-1 rounded-lg hover:bg-white/10 transition-colors cursor-pointer max-w-[165px] sm:max-w-[210px]"
               title="Account & Multiplayer Profile"
             >
-              {userPhotoURL ? (
-                <img
-                  src={userPhotoURL}
-                  alt={userDisplayName ?? 'Housemate'}
-                  referrerPolicy="no-referrer"
-                  className="w-5 h-5 rounded-full object-cover border border-[#38bdf8]/70 shrink-0"
+              {userDisplayName ? (
+                <PlayerAvatar
+                  avatar={userPhotoURL}
+                  name={userDisplayName}
+                  uid={userUid ?? undefined}
+                  size="xs"
                 />
               ) : (
                 <div className="w-5 h-5 rounded-full bg-[#17304d] border border-[#38bdf8]/60 flex items-center justify-center text-[10px] font-bold text-[#38bdf8] shrink-0">
-                  {(userDisplayName ?? 'H').slice(0, 1).toUpperCase()}
+                  H
                 </div>
               )}
               <span className="text-[11px] sm:text-xs font-semibold text-[#f8fafc] truncate">
@@ -204,7 +207,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               e.currentTarget.blur();
               onOpenMultiplayer();
             }}
-            className="group w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#080d18]/90 hover:bg-[#101c31] backdrop-blur-md border border-white/12 hover:border-[#38bdf8]/65 text-[#f8fafc] transition-all cursor-pointer"
+            className="group w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl ui-surface-hud hover:bg-[#101c31] border hover:border-[#38bdf8]/70 text-[#f8fafc] transition-all cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-8 h-8 rounded-lg bg-[#38bdf8]/12 border border-[#38bdf8]/35 flex items-center justify-center text-[#38bdf8] shrink-0">
@@ -229,7 +232,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               e.currentTarget.blur();
               onCustomizeChibi();
             }}
-            className="group w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#080d18]/90 hover:bg-[#151d30] backdrop-blur-md border border-white/12 hover:border-[#f472b6]/65 text-[#f8fafc] transition-all cursor-pointer"
+            className="group w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl ui-surface-hud hover:bg-[#151d30] border hover:border-[#f472b6]/70 text-[#f8fafc] transition-all cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-8 h-8 rounded-lg bg-[#f472b6]/12 border border-[#f472b6]/35 flex items-center justify-center text-[#f472b6] shrink-0">
@@ -256,7 +259,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
                 e.currentTarget.blur();
                 onOpenHandbook();
               }}
-              className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[#080d18]/88 hover:bg-[#131d30] backdrop-blur-md border border-white/10 hover:border-[#facc15]/60 text-[#fde047] font-display font-semibold text-xs tracking-wide transition-colors cursor-pointer"
+              className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl ui-surface-hud hover:bg-[#131d30] border hover:border-[#facc15]/65 text-[#fde047] font-display font-semibold text-xs tracking-wide transition-colors cursor-pointer"
             >
               <BookOpen className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">Handbook</span>
@@ -269,7 +272,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
                 e.currentTarget.blur();
                 onOpenSettings();
               }}
-              className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[#080d18]/88 hover:bg-[#131d30] backdrop-blur-md border border-white/10 hover:border-[#38bdf8]/60 text-[#e2e8f0] font-display font-semibold text-xs tracking-wide transition-colors cursor-pointer"
+              className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl ui-surface-hud hover:bg-[#131d30] border hover:border-[#38bdf8]/65 text-[#e2e8f0] font-display font-semibold text-xs tracking-wide transition-colors cursor-pointer"
             >
               <Settings className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">Settings</span>

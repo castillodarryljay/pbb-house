@@ -29,6 +29,11 @@ import {
   type PublicPlayerProfile,
 } from '../engine/friendsTypes';
 
+import {
+  sanitizePublicPhotoURL,
+  sanitizeUsernameInput,
+} from '../engine/avatarConfig';
+
 function clampStr(value: string, maxLen: number, fallback = ''): string {
   const trimmed = (value || fallback).trim();
   return trimmed.slice(0, maxLen);
@@ -44,8 +49,8 @@ export async function ensurePublicProfileAndFriendCode(
   photoURL: string,
 ): Promise<PublicPlayerProfile> {
   const pubRef = doc(db, 'publicProfiles', uid);
-  const safeName = clampStr(displayName, 50, 'Housemate');
-  const safePhoto = clampStr(photoURL, 500, '');
+  const safeName = clampStr(sanitizeUsernameInput(displayName, 'Housemate'), 50, 'Housemate');
+  const safePhoto = sanitizePublicPhotoURL(photoURL, uid);
 
   try {
     const existingSnap = await getDoc(pubRef);
@@ -129,8 +134,8 @@ export async function publishPresenceHeartbeat(
   const pubRef = doc(db, 'publicProfiles', uid);
   try {
     await updateDoc(pubRef, {
-      displayName: clampStr(displayName, 50, 'Housemate'),
-      photoURL: clampStr(photoURL, 500, ''),
+      displayName: clampStr(sanitizeUsernameInput(displayName, 'Housemate'), 50, 'Housemate'),
+      photoURL: sanitizePublicPhotoURL(photoURL, uid),
       status,
       roomCode: roomCode ? normalizePairingCode(roomCode) : '',
       roomMode: roomMode || '',
@@ -172,8 +177,8 @@ export function subscribeFriendsList(
         if (data.friendUid) {
           list.push({
             friendUid: data.friendUid,
-            displayName: data.displayName || 'Housemate',
-            photoURL: data.photoURL || '',
+            displayName: sanitizeUsernameInput(data.displayName || 'Housemate', 'Housemate'),
+            photoURL: sanitizePublicPhotoURL(data.photoURL, data.friendUid),
             friendCode: data.friendCode || '',
           });
         }
@@ -212,7 +217,12 @@ export function subscribeFriendPresences(
       doc(db, 'publicProfiles', fUid),
       (snap) => {
         if (snap.exists()) {
-          map[fUid] = snap.data() as PublicPlayerProfile;
+          const raw = snap.data() as PublicPlayerProfile;
+          map[fUid] = {
+            ...raw,
+            displayName: sanitizeUsernameInput(raw.displayName || 'Housemate', 'Housemate'),
+            photoURL: sanitizePublicPhotoURL(raw.photoURL, fUid),
+          };
         } else {
           delete map[fUid];
         }
@@ -390,12 +400,12 @@ export async function sendFriendRequestByUid(
     await setDoc(reqRef, {
       id: reqId,
       fromUid: myProfile.uid,
-      fromName: clampStr(myProfile.displayName, 50, 'Housemate'),
-      fromPhotoURL: clampStr(myProfile.photoURL, 500, ''),
+      fromName: clampStr(sanitizeUsernameInput(myProfile.displayName, 'Housemate'), 50, 'Housemate'),
+      fromPhotoURL: sanitizePublicPhotoURL(myProfile.photoURL, myProfile.uid),
       fromFriendCode: myProfile.friendCode,
       toUid: targetPub.uid,
-      toName: clampStr(targetPub.displayName, 50, 'Housemate'),
-      toPhotoURL: clampStr(targetPub.photoURL, 500, ''),
+      toName: clampStr(sanitizeUsernameInput(targetPub.displayName, 'Housemate'), 50, 'Housemate'),
+      toPhotoURL: sanitizePublicPhotoURL(targetPub.photoURL, targetPub.uid),
       toFriendCode: targetPub.friendCode,
       status: 'pending',
       createdAt: serverTimestamp(),
@@ -419,15 +429,15 @@ export async function acceptFriendRequest(
     });
     batch.set(doc(db, 'users', myProfile.uid, 'friends', req.fromUid), {
       friendUid: req.fromUid,
-      displayName: clampStr(req.fromName, 50, 'Housemate'),
-      photoURL: clampStr(req.fromPhotoURL, 500, ''),
+      displayName: clampStr(sanitizeUsernameInput(req.fromName, 'Housemate'), 50, 'Housemate'),
+      photoURL: sanitizePublicPhotoURL(req.fromPhotoURL, req.fromUid),
       friendCode: normalizeFriendCode(req.fromFriendCode) || '00000000',
       addedAt: serverTimestamp(),
     });
     batch.set(doc(db, 'users', req.fromUid, 'friends', myProfile.uid), {
       friendUid: myProfile.uid,
-      displayName: clampStr(myProfile.displayName, 50, 'Housemate'),
-      photoURL: clampStr(myProfile.photoURL, 500, ''),
+      displayName: clampStr(sanitizeUsernameInput(myProfile.displayName, 'Housemate'), 50, 'Housemate'),
+      photoURL: sanitizePublicPhotoURL(myProfile.photoURL, myProfile.uid),
       friendCode: myProfile.friendCode,
       addedAt: serverTimestamp(),
     });
@@ -481,8 +491,8 @@ export async function sendGameInvite(
     await setDoc(doc(db, 'gameInvites', inviteId), {
       id: inviteId,
       fromUid: myProfile.uid,
-      fromName: clampStr(myProfile.displayName, 50, 'Housemate'),
-      fromPhotoURL: clampStr(myProfile.photoURL, 500, ''),
+      fromName: clampStr(sanitizeUsernameInput(myProfile.displayName, 'Housemate'), 50, 'Housemate'),
+      fromPhotoURL: sanitizePublicPhotoURL(myProfile.photoURL, myProfile.uid),
       toUid: friendUid,
       roomCode: cleanCode,
       mode,

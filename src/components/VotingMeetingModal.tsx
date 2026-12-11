@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Gavel, SkipForward, Trophy, Vote } from 'lucide-react';
 import type { LobbyPlayerRecord, LobbyRecord } from '../engine/gameModes';
+import { PlayerAvatar } from './ui/PlayerAvatar';
 
 interface VotingMeetingModalProps {
   lobby: LobbyRecord;
@@ -39,9 +40,9 @@ export const VotingMeetingModal: React.FC<VotingMeetingModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Confession Room Eviction Vote"
-      className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-[#060910]/90"
+      className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 ui-backdrop"
     >
-      <div className="w-full max-w-3xl max-h-[92dvh] flex flex-col rounded-lg bg-[#0f1623] border border-[#ef4444]/60 shadow-2xl overflow-hidden">
+      <div className="game-panel-enter w-full max-w-3xl max-h-[92dvh] flex flex-col rounded-xl ui-surface-modal border border-[#ef4444]/65 shadow-2xl overflow-hidden">
         <div className="px-5 py-4 border-b border-[#251f2d] bg-[#1b1118] flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <AlertTriangle className="w-5 h-5 text-[#ef4444] shrink-0" />
@@ -90,18 +91,12 @@ export const VotingMeetingModal: React.FC<VotingMeetingModalProps> = ({
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    {p.photoURL ? (
-                      <img
-                        src={p.photoURL}
-                        alt={p.displayName}
-                        referrerPolicy="no-referrer"
-                        className="w-8 h-8 rounded-full object-cover shrink-0"
-                      />
-                    ) : (
-                      <div className="w-8 h-8 rounded-full bg-[#1e3a5f] flex items-center justify-center text-xs font-bold text-white shrink-0">
-                        {p.displayName.slice(0, 1).toUpperCase()}
-                      </div>
-                    )}
+                    <PlayerAvatar
+                      avatar={p.photoURL}
+                      name={p.displayName}
+                      uid={p.uid}
+                      size="md"
+                    />
                     <div className="min-w-0">
                       <div className="text-sm font-medium truncate">{p.displayName}</div>
                       <div className="text-[11px] font-mono-tech text-[#94a3b8]">
@@ -175,9 +170,9 @@ export const MatchOutcomeModal: React.FC<MatchOutcomeModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Match Outcome"
-      className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-[#050912]/86 backdrop-blur-sm"
+      className="fixed inset-0 z-40 flex items-center justify-center p-4 ui-backdrop"
     >
-      <div className="w-full max-w-md rounded-xl bg-[#090f1d]/96 border border-[#facc15]/65 p-6 text-center space-y-4 shadow-2xl">
+      <div className="game-panel-enter w-full max-w-md rounded-xl ui-surface-modal border border-[#facc15]/65 p-6 text-center space-y-4 shadow-2xl">
         <div className="w-14 h-14 mx-auto rounded-full bg-[#facc15]/15 border border-[#facc15]/80 flex items-center justify-center shadow-[0_0_24px_rgba(250,204,21,0.28)]">
           <Trophy className="w-7 h-7 text-[#facc15]" />
         </div>

@@ -106,13 +106,15 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ diameter, onMo
       onPointerCancel={handlePointerUp}
       onTouchStart={(e) => e.stopPropagation()}
       onTouchMove={(e) => e.stopPropagation()}
-      className="relative rounded-full touch-none select-none flex items-center justify-center shrink-0 cursor-grab active:cursor-grabbing backdrop-blur-sm"
+      className="relative rounded-full touch-none select-none flex items-center justify-center shrink-0 cursor-grab active:cursor-grabbing"
       style={{
         width: `${diameter}px`,
         height: `${diameter}px`,
+        WebkitBackdropFilter: 'blur(12px)',
+        backdropFilter: 'blur(12px)',
         background: knob.sprinting
-          ? 'radial-gradient(circle, rgba(250,204,21,0.20) 0%, rgba(8,14,26,0.72) 72%)'
-          : 'radial-gradient(circle, rgba(56,189,248,0.14) 0%, rgba(8,14,26,0.68) 72%)',
+          ? 'radial-gradient(circle, rgba(250,204,21,0.22) 0%, rgba(8,14,26,0.82) 72%)'
+          : 'radial-gradient(circle, rgba(56,189,248,0.16) 0%, rgba(8,14,26,0.78) 72%)',
         border: knob.sprinting
           ? '2px solid rgba(250, 204, 21, 0.9)'
           : knob.active

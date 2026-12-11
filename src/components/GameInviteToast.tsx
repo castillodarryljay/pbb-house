@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Gamepad2, X } from 'lucide-react';
 import type { GameInviteRecord } from '../engine/friendsTypes';
+import { PlayerAvatar } from './ui/PlayerAvatar';
 
 interface GameInviteToastProps {
   invite: GameInviteRecord | null;
@@ -32,7 +33,7 @@ export const GameInviteToast: React.FC<GameInviteToastProps> = ({
   return (
     <div
       data-testid="live-game-invite-toast"
-      className="fixed top-14 right-3 sm:right-5 z-[60] w-[calc(100vw-1.5rem)] max-w-[340px] rounded-xl bg-[#080f1d]/95 backdrop-blur-md border border-[#facc15]/70 shadow-[0_18px_48px_rgba(0,0,0,0.65)] overflow-hidden pointer-events-auto"
+      className="fixed top-14 right-3 sm:right-5 z-[60] w-[calc(100vw-1.5rem)] max-w-[340px] rounded-xl ui-surface-drawer border border-[#facc15]/75 shadow-[0_18px_48px_rgba(0,0,0,0.7)] overflow-hidden pointer-events-auto"
     >
       {/* Live Countdown Bar */}
       <div className="h-1 w-full bg-white/10">
@@ -45,18 +46,12 @@ export const GameInviteToast: React.FC<GameInviteToastProps> = ({
       <div className="p-3 space-y-2.5">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            {invite.fromPhotoURL ? (
-              <img
-                src={invite.fromPhotoURL}
-                alt={invite.fromName}
-                referrerPolicy="no-referrer"
-                className="w-9 h-9 rounded-full object-cover border-2 border-[#facc15] shrink-0"
-              />
-            ) : (
-              <div className="w-9 h-9 rounded-full bg-[#33270d] border-2 border-[#facc15] flex items-center justify-center font-bold text-xs text-[#facc15] shrink-0">
-                {invite.fromName.slice(0, 1).toUpperCase()}
-              </div>
-            )}
+            <PlayerAvatar
+              avatar={invite.fromPhotoURL}
+              name={invite.fromName}
+              uid={invite.fromUid}
+              size="md"
+            />
             <div className="min-w-0">
               <div className="font-mono-tech text-[9px] uppercase tracking-[0.18em] text-[#facc15] flex items-center gap-1">
                 <Gamepad2 className="w-3 h-3" />

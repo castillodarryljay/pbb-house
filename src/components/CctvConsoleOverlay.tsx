@@ -110,7 +110,7 @@ export const CctvConsoleOverlay: React.FC<CctvConsoleOverlayProps> = ({
                 className="relative border border-[#38bdf8]/40 pointer-events-auto cursor-pointer group"
                 onClick={() => selectCamera(cam.id)}
               >
-                <div className="absolute top-16 left-3 px-2.5 py-1 rounded bg-[#090f18]/88 border border-[#334155] text-[11px] font-mono-tech text-[#f8fafc] group-hover:border-[#38bdf8]">
+                <div className="absolute top-16 left-3 px-2.5 py-1 rounded ui-surface-drawer border text-[11px] font-mono-tech text-[#f8fafc] group-hover:border-[#38bdf8]">
                   {cam.code} · {cam.name}
                 </div>
               </div>
@@ -121,7 +121,7 @@ export const CctvConsoleOverlay: React.FC<CctvConsoleOverlayProps> = ({
 
       {/* Top Broadcast Monitor Bar */}
       <div
-        className="relative z-10 flex items-center justify-between gap-2.5 py-2 sm:py-3 bg-[#0a0f18]/92 border-b border-[#253247] pointer-events-auto overflow-x-auto house-scroll"
+        className="relative z-10 flex items-center justify-between gap-2.5 py-2 sm:py-3 ui-surface-drawer border-b pointer-events-auto overflow-x-auto house-scroll"
         style={{
           paddingTop: 'max(0.5rem, env(safe-area-inset-top))',
           paddingLeft: 'max(0.875rem, env(safe-area-inset-left))',
@@ -242,7 +242,7 @@ export const CctvConsoleOverlay: React.FC<CctvConsoleOverlayProps> = ({
 
       {/* Bottom Camera Switcher Rail + PTZ Controls */}
       <div
-        className="relative z-10 bg-[#0a0f18]/94 border-t border-[#253247] py-2 sm:py-3 pointer-events-auto"
+        className="relative z-10 ui-surface-drawer border-t py-2 sm:py-3 pointer-events-auto"
         style={{
           paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
           paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
