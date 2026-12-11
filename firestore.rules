@@ -35,6 +35,15 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'darryljaycastillo06@gmail.com'
+          || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
     function lobbyExists(roomCode) {
       return exists(/databases/$(database)/documents/lobbies/$(roomCode));
     }
@@ -300,10 +309,136 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidCommunityRegistry(data, uid) {
+      return data.keys().hasAll(['uid', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'createdAt'])
+        && isValidId(data.uid)
+        && data.uid == uid
+        && data.uid == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCommunityStats(data) {
+      return data.keys().hasAll(['registeredCount', 'updatedAt'])
+        && data.keys().hasOnly(['registeredCount', 'updatedAt'])
+        && data.registeredCount is int
+        && data.registeredCount >= 0
+        && data.registeredCount <= 10000000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLivePresence(data) {
+      return data.keys().hasAll(['heartbeats', 'updatedAt'])
+        && data.keys().hasOnly(['heartbeats', 'updatedAt'])
+        && data.heartbeats is map
+        && data.heartbeats.keys().size() <= 300
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLatestUpdate(data) {
+      return data.keys().hasAll([
+          'version', 'title', 'message', 'forceReload', 'publishedAtMs', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'version', 'title', 'message', 'forceReload', 'publishedAtMs', 'updatedAt'
+        ])
+        && data.version is string && data.version.size() >= 1 && data.version.size() <= 24
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 320
+        && data.forceReload is bool
+        && data.publishedAtMs is number && data.publishedAtMs > 0
+        && data.updatedAt is timestamp;
+    }
+
     // Startup connectivity check document
     match /test/connection {
       allow get: if true;
       allow list, write: if false;
+    }
+
+    // One-time immutable registration sentinel per verified player
+    match /communityRegistry/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(uid)
+        && isOwner(uid)
+        && isValidCommunityRegistry(incoming(), uid)
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Public non-PII total registered players count
+    match /appMeta/communityStats {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidCommunityStats(incoming())
+        && incoming().registeredCount == 1
+        && incoming().updatedAt == request.time
+        && !exists(/databases/$(database)/documents/communityRegistry/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/communityRegistry/$(request.auth.uid));
+      allow update: if isVerifiedUser()
+        && isValidCommunityStats(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['registeredCount', 'updatedAt'])
+        && (
+          isAdmin()
+          || (
+            incoming().registeredCount == existing().registeredCount + 1
+            && !exists(/databases/$(database)/documents/communityRegistry/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/communityRegistry/$(request.auth.uid))
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Public non-PII live online players heartbeat map
+    match /appMeta/livePresence {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidLivePresence(incoming())
+        && incoming().heartbeats.keys().hasOnly([request.auth.uid])
+        && incoming().heartbeats[request.auth.uid] is int
+        && incoming().heartbeats[request.auth.uid] > 0
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidLivePresence(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['heartbeats', 'updatedAt'])
+        && (
+          isAdmin()
+          || (
+            incoming().heartbeats.diff(existing().heartbeats).addedKeys().hasOnly([request.auth.uid])
+            && incoming().heartbeats.diff(existing().heartbeats).changedKeys().hasOnly([request.auth.uid])
+            && incoming().heartbeats.diff(existing().heartbeats).removedKeys().size() <= 16
+            && (
+              !(request.auth.uid in incoming().heartbeats)
+              || (
+                incoming().heartbeats[request.auth.uid] is int
+                && incoming().heartbeats[request.auth.uid] > 0
+              )
+            )
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Live developer update broadcast (Owner/Admin write only, public read)
+    match /appMeta/latestUpdate {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isAdmin()
+        && isValidLatestUpdate(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidLatestUpdate(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'version', 'title', 'message', 'forceReload', 'publishedAtMs', 'updatedAt'
+        ]);
+      allow delete: if isAdmin();
     }
 
     // User Profiles (Strict PII Isolation: owner only)

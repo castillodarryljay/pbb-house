@@ -17,6 +17,8 @@ import { PauseModal } from './components/PauseModal';
 import { ProfileCustomizerModal } from './components/ProfileCustomizerModal';
 import { SettingsModal } from './components/SettingsModal';
 import { TitleOverlay } from './components/TitleOverlay';
+import { UpdateBroadcastModal } from './components/UpdateBroadcastModal';
+import { UpdateNotificationBanner } from './components/UpdateNotificationBanner';
 import { MatchOutcomeModal, VotingMeetingModal } from './components/VotingMeetingModal';
 import { HouseEngine, type GameActionKind } from './engine/HouseEngine';
 import { loadSavedChibiConfig, saveChibiConfig } from './engine/chibiConfig';
@@ -113,6 +115,25 @@ import {
   subscribeFriendsList,
   subscribeIncomingGameInvites,
 } from './services/friendsService';
+import {
+  clearGlobalOnlineHeartbeat,
+  ensureRegisteredCountTracked,
+  isAppOwnerEmail,
+  publishGlobalOnlineHeartbeat,
+  publishLiveUpdateAnnouncement,
+  subscribeCommunityStats,
+  subscribeLatestUpdateAnnouncement,
+  type CommunityStats,
+  type LiveUpdateAnnouncement,
+} from './services/appMetaService';
+import {
+  applyUpdateAndReload,
+  checkForNewDeployedBuild,
+  getDismissedAnnouncementTs,
+  getDismissedBuildId,
+  setDismissedAnnouncementTs,
+  setDismissedBuildId,
+} from './engine/appUpdate';
 
 const INITIAL_CCTV: CctvUiState = {
   activeCameraId: CCTV_CAMERAS[0].id,
@@ -308,10 +329,25 @@ export default function App() {
   const [lobbyPlayers, setLobbyPlayers] = useState<LobbyPlayerRecord[]>([]);
   const [lobbyEvents, setLobbyEvents] = useState<LobbyEventRecord[]>([]);
 
-  // Solo / Offline Challenge State, Pose Tray & Profile Customizer
+  // Solo / Offline Challenge State, Pose Tray, Profile Customizer & Live Updates
   const [soloChallenge, setSoloChallenge] = useState<SoloChallengeState | null>(null);
   const [poseTrayOpen, setPoseTrayOpen] = useState(false);
   const [profileEditorOpen, setProfileEditorOpen] = useState(false);
+  const [communityStats, setCommunityStats] = useState<CommunityStats>({
+    registeredCount: 0,
+    onlineCount: 0,
+    loaded: false,
+  });
+  const [latestUpdate, setLatestUpdate] = useState<LiveUpdateAnnouncement | null>(null);
+  const [dismissedUpdateTs, setDismissedUpdateTs] = useState<number>(() =>
+    getDismissedAnnouncementTs(),
+  );
+  const [newBuildAvailable, setNewBuildAvailable] = useState<{
+    buildId: string;
+    version: string;
+  } | null>(null);
+  const [swUpdateAvailable, setSwUpdateAvailable] = useState(false);
+  const [updatePublisherOpen, setUpdatePublisherOpen] = useState(false);
 
   const telemetryRef = useRef(telemetry);
   telemetryRef.current = telemetry;
@@ -383,6 +419,7 @@ export default function App() {
           profile.photoURL,
         );
         setPublicProfile(pub);
+        void ensureRegisteredCountTracked(user.uid);
         setAuthError(null);
       } catch (err) {
         setAuthError(err instanceof Error ? err.message : 'Failed to load profile.');
@@ -391,6 +428,69 @@ export default function App() {
       }
     });
     return () => unsub();
+  }, []);
+
+  // Live Title Screen Community Stats (Registered + Online) & Live Update Broadcast subscription
+  useEffect(() => {
+    if (!isOnline) return;
+    const unsubStats = subscribeCommunityStats(setCommunityStats);
+    const unsubUpdate = subscribeLatestUpdateAnnouncement(setLatestUpdate);
+    return () => {
+      unsubStats();
+      unsubUpdate();
+    };
+  }, [isOnline]);
+
+  // Global Online Player Heartbeat for Title Screen Online Counter
+  useEffect(() => {
+    if (!firebaseUser || !isOnline) return;
+    const uid = firebaseUser.uid;
+    const beat = () => {
+      void publishGlobalOnlineHeartbeat(uid);
+    };
+    beat();
+    const id = window.setInterval(beat, 35_000);
+    const onUnload = () => {
+      void clearGlobalOnlineHeartbeat(uid);
+    };
+    window.addEventListener('beforeunload', onUnload);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('beforeunload', onUnload);
+    };
+  }, [firebaseUser, isOnline]);
+
+  // Automatic Deployed Build Update Detection (Service Worker + /version.json check)
+  useEffect(() => {
+    const onSwUpdate = () => setSwUpdateAvailable(true);
+    window.addEventListener('pbb-sw-update-available', onSwUpdate);
+
+    const checkBuild = async () => {
+      const remote = await checkForNewDeployedBuild();
+      if (remote && remote.buildId !== getDismissedBuildId()) {
+        setNewBuildAvailable({ buildId: remote.buildId, version: remote.version });
+      }
+    };
+
+    const initialTimer = window.setTimeout(() => {
+      void checkBuild();
+    }, 6000);
+    const intervalId = window.setInterval(() => {
+      void checkBuild();
+    }, 60_000);
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void checkBuild();
+      }
+    };
+    document.addEventListener('visibilitychange', onFocus);
+
+    return () => {
+      window.removeEventListener('pbb-sw-update-available', onSwUpdate);
+      window.clearTimeout(initialTimer);
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
   }, []);
 
   // Periodic tick to recalculate stale online friend statuses & invite expirations
@@ -1349,6 +1449,7 @@ export default function App() {
   const handleSignOut = useCallback(async () => {
     if (firebaseUser) {
       await setPresenceOffline(firebaseUser.uid).catch(() => {});
+      await clearGlobalOnlineHeartbeat(firebaseUser.uid).catch(() => {});
     }
     if (activeLobbyCode && firebaseUser) {
       await leaveMultiplayerLobby(activeLobbyCode, firebaseUser.uid).catch(() => {});
@@ -1722,12 +1823,53 @@ export default function App() {
             setViewMode('playing');
             setActivePanel('settings');
           }}
+          onOpenUpdatePublisher={() => setUpdatePublisherOpen(true)}
+          onShowLatestUpdate={() => setDismissedUpdateTs(0)}
+          isOwner={isAppOwnerEmail(firebaseUser?.email)}
+          communityStats={communityStats}
+          latestUpdate={latestUpdate}
           activeLobbyCode={activeLobbyCode}
           userUid={userProfile?.uid ?? null}
           userDisplayName={userProfile?.displayName ?? null}
           userPhotoURL={userProfile?.photoURL ?? null}
           onlineFriendsCount={onlineFriendsCount}
           pendingSocialCount={pendingSocialCount}
+        />
+      )}
+
+      {/* Global Live Update Notification Banner (New Build or Developer Broadcast) */}
+      <UpdateNotificationBanner
+        hasNewBuild={swUpdateAvailable || Boolean(newBuildAvailable)}
+        newBuildVersion={newBuildAvailable?.version ?? null}
+        announcement={
+          latestUpdate && latestUpdate.publishedAtMs > dismissedUpdateTs ? latestUpdate : null
+        }
+        onReloadNow={async () => {
+          if (latestUpdate) setDismissedAnnouncementTs(latestUpdate.publishedAtMs);
+          if (newBuildAvailable) setDismissedBuildId(newBuildAvailable.buildId);
+          await applyUpdateAndReload();
+        }}
+        onDismiss={() => {
+          if (latestUpdate) {
+            setDismissedAnnouncementTs(latestUpdate.publishedAtMs);
+            setDismissedUpdateTs(latestUpdate.publishedAtMs);
+          }
+          if (newBuildAvailable) {
+            setDismissedBuildId(newBuildAvailable.buildId);
+            setNewBuildAvailable(null);
+          }
+          setSwUpdateAvailable(false);
+        }}
+      />
+
+      {updatePublisherOpen && isAppOwnerEmail(firebaseUser?.email) && (
+        <UpdateBroadcastModal
+          currentAnnouncement={latestUpdate}
+          onPublish={async (version, title, message, forceReload) => {
+            await publishLiveUpdateAnnouncement(version, title, message, forceReload);
+            showToast(`Update notice (${version}) sent to all players!`);
+          }}
+          onClose={() => setUpdatePublisherOpen(false)}
         />
       )}
 

@@ -635,6 +635,88 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "CommunityRegistryMarker": {
+      "title": "CommunityRegistryMarker",
+      "description": "One-time immutable marker ensuring each verified player increments the registered counter exactly once.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "CommunityStats": {
+      "title": "CommunityStats",
+      "description": "Public non-PII aggregate counter of total registered players shown on the Title Screen.",
+      "type": "object",
+      "properties": {
+        "registeredCount": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["registeredCount", "updatedAt"]
+    },
+    "LivePresence": {
+      "title": "LivePresence",
+      "description": "Public non-PII map of opaque active session heartbeat expirations used for the Title Screen Online counter.",
+      "type": "object",
+      "properties": {
+        "heartbeats": {
+          "type": "object",
+          "description": "Map of opaque UID keys to expiration epoch timestamps in milliseconds."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["heartbeats", "updatedAt"]
+    },
+    "LatestUpdateAnnouncement": {
+      "title": "LatestUpdateAnnouncement",
+      "description": "Live developer update broadcast displayed in real time to all connected and returning players.",
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 320
+        },
+        "forceReload": {
+          "type": "boolean"
+        },
+        "publishedAtMs": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["version", "title", "message", "forceReload", "publishedAtMs", "updatedAt"]
     }
   },
   "firestore": {
@@ -673,6 +755,22 @@
     "/lobbies/{roomCode}/events/{eventId}": {
       "schema": { "$ref": "#/entities/LobbyEvent" },
       "description": "Lobby chat and Kuya gameplay event feed."
+    },
+    "/communityRegistry/{uid}": {
+      "schema": { "$ref": "#/entities/CommunityRegistryMarker" },
+      "description": "Immutable per-user registration sentinel paired atomically with /appMeta/communityStats."
+    },
+    "/appMeta/communityStats": {
+      "schema": { "$ref": "#/entities/CommunityStats" },
+      "description": "Public non-PII total registered players count."
+    },
+    "/appMeta/livePresence": {
+      "schema": { "$ref": "#/entities/LivePresence" },
+      "description": "Public non-PII live online players heartbeat map."
+    },
+    "/appMeta/latestUpdate": {
+      "schema": { "$ref": "#/entities/LatestUpdateAnnouncement" },
+      "description": "Latest live developer update notice pushed to all players."
     }
   }
 }

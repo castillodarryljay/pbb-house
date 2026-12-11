@@ -2,11 +2,17 @@ import React from 'react';
 import {
   BookOpen,
   ChevronRight,
+  Megaphone,
   Play,
   Settings,
   Sparkles,
+  UserCheck,
   Users,
 } from 'lucide-react';
+import type {
+  CommunityStats,
+  LiveUpdateAnnouncement,
+} from '../services/appMetaService';
 import { PWAInstallButton } from './PWAInstallButton';
 import { PlayerAvatar } from './ui/PlayerAvatar';
 
@@ -17,6 +23,11 @@ interface TitleOverlayProps {
   onOpenHandbook: () => void;
   onCustomizeChibi: () => void;
   onOpenSettings: () => void;
+  onOpenUpdatePublisher?: () => void;
+  onShowLatestUpdate?: () => void;
+  isOwner?: boolean;
+  communityStats?: CommunityStats;
+  latestUpdate?: LiveUpdateAnnouncement | null;
   activeLobbyCode?: string | null;
   userUid?: string | null;
   userDisplayName?: string | null;
@@ -35,6 +46,11 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
   onOpenHandbook,
   onCustomizeChibi,
   onOpenSettings,
+  onOpenUpdatePublisher,
+  onShowLatestUpdate,
+  isOwner = false,
+  communityStats = { registeredCount: 0, onlineCount: 0, loaded: false },
+  latestUpdate = null,
   activeLobbyCode,
   userUid,
   userDisplayName,
@@ -129,6 +145,25 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               )}
             </button>
 
+            {isOwner && onOpenUpdatePublisher && (
+              <button
+                type="button"
+                data-testid="title-push-update-btn"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onOpenUpdatePublisher();
+                }}
+                aria-label="Push Update Notice"
+                title="Push Update Notice to All Players"
+                className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#facc15]/15 hover:bg-[#facc15]/25 border border-[#facc15]/45 text-[#fde047] transition-colors cursor-pointer shrink-0"
+              >
+                <Megaphone className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline text-[11px] font-display font-bold">
+                  Push Update
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={(e) => {
@@ -167,7 +202,57 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
           </div>
         </div>
 
-        <div className="h-[2px] w-full max-w-[300px] bg-gradient-to-r from-[#facc15] via-[#38bdf8] to-transparent mb-4 sm:mb-5" />
+        <div className="h-[2px] w-full max-w-[300px] bg-gradient-to-r from-[#facc15] via-[#38bdf8] to-transparent mb-3.5 sm:mb-4" />
+
+        {/* Live Registered & Online Players Indicator */}
+        <div
+          data-testid="title-community-status"
+          className="mb-3 sm:mb-3.5 px-3.5 py-2 rounded-xl ui-surface-hud border flex flex-wrap items-center justify-between gap-2"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-1.5" title="Players currently online">
+              <span className="relative flex h-2 w-2 shrink-0">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#4ade80] opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#22c55e]" />
+              </span>
+              <span
+                data-testid="title-online-count"
+                className="font-mono-tech text-xs font-bold tabular-nums text-[#4ade80]"
+              >
+                {communityStats.loaded ? communityStats.onlineCount.toLocaleString() : '—'}
+              </span>
+              <span className="text-[11px] font-medium text-[#cbd5e1]">Online</span>
+            </div>
+
+            <span className="w-px h-3.5 bg-white/15 shrink-0" aria-hidden="true" />
+
+            <div className="flex items-center gap-1.5" title="Total registered Housemates">
+              <UserCheck className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
+              <span
+                data-testid="title-registered-count"
+                className="font-mono-tech text-xs font-bold tabular-nums text-[#f8fafc]"
+              >
+                {communityStats.loaded ? communityStats.registeredCount.toLocaleString() : '—'}
+              </span>
+              <span className="text-[11px] font-medium text-[#94a3b8]">Registered</span>
+            </div>
+          </div>
+
+          {latestUpdate && onShowLatestUpdate && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onShowLatestUpdate();
+              }}
+              title={latestUpdate.title}
+              className="px-2 py-0.5 rounded-md bg-[#facc15]/15 hover:bg-[#facc15]/25 border border-[#facc15]/40 text-[#fde047] font-mono-tech text-[10px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
+            >
+              <Megaphone className="w-3 h-3" />
+              <span>{latestUpdate.version}</span>
+            </button>
+          )}
+        </div>
 
         {/* Disciplined Game Navigation Stack */}
         <nav aria-label="Main Game Menu" className="flex flex-col gap-2 sm:gap-2.5">

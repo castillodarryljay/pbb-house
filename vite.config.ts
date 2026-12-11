@@ -6,12 +6,21 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const pkgPath = path.resolve(__dirname, 'package.json');
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as { version?: string };
+  const appVersion = pkg.version || '1.0.0';
+  const appBuildId = `${appVersion}-${Date.now()}`;
+
   return {
+    define: {
+      __APP_VERSION__: JSON.stringify(appVersion),
+      __APP_BUILD_ID__: JSON.stringify(appBuildId),
+    },
     plugins: [
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         // Keep includeAssets empty — workbox.globPatterns explicitly precaches every
         // required file once, avoiding Workbox's fatal duplicate/conflicting revision crash!
         includeAssets: [],
@@ -49,12 +58,11 @@ export default defineConfig(() => {
             },
           ],
         },
-        workbox: {
+          workbox: {
           clientsClaim: true,
-          skipWaiting: true,
           cleanupOutdatedCaches: true,
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /^\/version\.json$/],
           ignoreURLParametersMatching: [/.*/],
           dontCacheBustURLsMatching: /^assets\/[^/]+-[a-zA-Z0-9_-]{8,}\.(?:js|css)$/,
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
@@ -72,6 +80,10 @@ export default defineConfig(() => {
             'models/character/animations/*.glb',
           ],
           runtimeCaching: [
+            {
+              urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname === '/version.json',
+              handler: 'NetworkOnly',
+            },
             {
               urlPattern: ({ url, sameOrigin }) =>
                 sameOrigin && /\.(?:js|css|png|jpg|jpeg|svg|ico|webp|woff2?|glb|json)$/i.test(url.pathname),
@@ -122,6 +134,41 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+      {
+        name: 'emit-version-manifest',
+        configureServer(server) {
+          server.middlewares.use('/version.json', (_req, res) => {
+            res.setHeader('Content-Type', 'application/json');
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+            res.end(
+              JSON.stringify({
+                version: appVersion,
+                buildId: appBuildId,
+                builtAt: new Date().toISOString(),
+              }),
+            );
+          });
+        },
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const distDir = path.resolve(__dirname, 'dist');
+          if (fs.existsSync(distDir)) {
+            fs.writeFileSync(
+              path.join(distDir, 'version.json'),
+              JSON.stringify(
+                {
+                  version: appVersion,
+                  buildId: appBuildId,
+                  builtAt: new Date().toISOString(),
+                },
+                null,
+                2,
+              ),
+              'utf-8',
+            );
+          }
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
