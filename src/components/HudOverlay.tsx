@@ -13,6 +13,7 @@ import {
   Pause,
   Settings,
   SlidersHorizontal,
+  Smile,
   UserRound,
   Users,
   Volume2,
@@ -20,7 +21,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { ROOMS } from '../engine/houseLayout';
-import type { ActivePanel, HouseSystemsState, PlayerTelemetry } from '../engine/types';
+import type { ActivePanel, HouseSystemsState, PlayerPose, PlayerTelemetry } from '../engine/types';
 import { getJoystickBaseDiameter, type UserSettings } from '../engine/userSettings';
 import { VirtualJoystick } from './VirtualJoystick';
 
@@ -35,6 +36,11 @@ interface HudOverlayProps {
   lobbyCode: string | null;
   playerCount: number;
   currentViolations: number;
+  poseTrayOpen: boolean;
+  onTogglePoseTray: () => void;
+  onToggleCrouch: () => void;
+  onSelectPose: (pose: PlayerPose) => void;
+  onClearPose: () => void;
   onOpenPanel: (panel: ActivePanel) => void;
   onToggleCameraMode: () => void;
   onToggleAudio: () => void;
@@ -85,6 +91,11 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(
     lobbyCode,
     playerCount,
     currentViolations,
+    poseTrayOpen,
+    onTogglePoseTray,
+    onToggleCrouch,
+    onSelectPose,
+    onClearPose,
     onOpenPanel,
     onToggleCameraMode,
     onToggleAudio,
@@ -159,27 +170,48 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(
         data-testid="touch-action-stack"
         onTouchStart={(e) => e.stopPropagation()}
         onTouchMove={(e) => e.stopPropagation()}
-        className="flex flex-col gap-2 pointer-events-auto shrink-0"
+        className="flex flex-col gap-1.5 pointer-events-auto shrink-0"
       >
-        <button
-          type="button"
-          data-testid="touch-use-btn"
-          onClick={(e) => {
-            e.currentTarget.blur();
-            onInteractClick();
-          }}
-          aria-label="Interact with object"
-          className={`${
-            vp.isShortLandscape ? 'min-w-[66px] h-11 px-3' : 'min-w-[74px] h-12 px-3.5'
-          } rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 shadow-lg transition-colors cursor-pointer ${
-            telemetry.interactPrompt || telemetry.holdingPropLabel
-              ? 'bg-[#0ea5e9] border-[#7dd3fc] text-[#08101c]'
-              : 'bg-[#0c121d] border-[#334155] text-[#cbd5e1]'
-          }`}
-        >
-          <Hand className="w-4 h-4 shrink-0" />
-          <span>Use</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="touch-crouch-btn"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onToggleCrouch();
+            }}
+            aria-label={telemetry.crouching ? 'Stand up from crouch' : 'Crouch'}
+            className={`${
+              vp.isShortLandscape ? 'h-10 px-2.5' : 'h-11 px-3'
+            } rounded-xl border text-[11px] font-semibold flex items-center justify-center shadow-lg transition-colors cursor-pointer ${
+              telemetry.crouching
+                ? 'bg-[#facc15] border-[#fde047] text-[#08101c]'
+                : 'bg-[#0c121d] border-[#334155] text-[#cbd5e1]'
+            }`}
+          >
+            {telemetry.crouching ? 'Stand' : 'Crouch'}
+          </button>
+
+          <button
+            type="button"
+            data-testid="touch-use-btn"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onInteractClick();
+            }}
+            aria-label="Interact with object"
+            className={`${
+              vp.isShortLandscape ? 'min-w-[60px] h-10 px-2.5' : 'min-w-[68px] h-11 px-3'
+            } rounded-xl border text-xs font-semibold flex items-center justify-center gap-1 shadow-lg transition-colors cursor-pointer ${
+              telemetry.interactPrompt || telemetry.holdingPropLabel
+                ? 'bg-[#0ea5e9] border-[#7dd3fc] text-[#08101c]'
+                : 'bg-[#0c121d] border-[#334155] text-[#cbd5e1]'
+            }`}
+          >
+            <Hand className="w-3.5 h-3.5 shrink-0" />
+            <span>Use</span>
+          </button>
+        </div>
 
         <button
           type="button"
@@ -190,15 +222,15 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(
             onJump();
           }}
           aria-label={telemetry.posture !== 'standing' ? 'Stand up' : 'Jump'}
-          className={`${
-            vp.isShortLandscape ? 'min-w-[66px] h-11 px-3' : 'min-w-[74px] h-12 px-3.5'
+          className={`w-full ${
+            vp.isShortLandscape ? 'h-10 px-3' : 'h-11 px-3.5'
           } rounded-xl border text-xs font-semibold flex items-center justify-center shadow-lg transition-colors cursor-pointer ${
             telemetry.posture !== 'standing'
               ? 'bg-[#facc15] border-[#fde047] text-[#08101c]'
               : 'bg-[#0c121d] border-[#334155] active:bg-[#1e3a5f] active:border-[#38bdf8] text-[#f8fafc]'
           }`}
         >
-          {telemetry.posture !== 'standing' ? 'Stand' : 'Jump'}
+          {telemetry.posture !== 'standing' ? 'Stand Up' : 'Jump'}
         </button>
       </div>
     );
@@ -212,20 +244,87 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(
     const leftThumbSlot = settings.leftHandedControls ? actionButtons : joystickControl;
     const rightThumbSlot = settings.leftHandedControls ? joystickControl : actionButtons;
 
+    const hasActiveCustomPose =
+      telemetry.pose !== 'none' && telemetry.pose !== 'interact';
+
+    const poseOptions: Array<{ id: PlayerPose | 'crouch'; label: string }> = [
+      { id: 'crouch', label: telemetry.crouching ? 'Uncrouch' : 'Crouch' },
+      { id: 'sit_floor', label: 'Sit' },
+      { id: 'lie_floor', label: 'Lie Down' },
+      { id: 'wave', label: 'Wave' },
+      { id: 'cheer', label: 'Cheer' },
+      { id: 'pushups', label: 'Push-Ups' },
+      { id: 'situps', label: 'Sit-Ups' },
+    ];
+
+    const poseTrayBar = poseTrayOpen ? (
+      <div
+        data-testid="hud-pose-tray"
+        className="flex items-center gap-1 p-1 rounded-lg bg-[#0c121d] border border-[#38bdf8]/70 shadow-xl overflow-x-auto max-w-full pointer-events-auto"
+      >
+        {poseOptions.map((item) => {
+          const isActive =
+            item.id === 'crouch' ? telemetry.crouching : telemetry.pose === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              data-testid={`pose-btn-${item.id}`}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                if (item.id === 'crouch') {
+                  onToggleCrouch();
+                } else {
+                  onSelectPose(item.id);
+                }
+              }}
+              className={`px-2.5 py-1.5 rounded-md text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                isActive
+                  ? 'bg-[#facc15] text-[#08101c]'
+                  : 'bg-[#162236] hover:bg-[#1e3250] text-[#f8fafc]'
+              }`}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+        {(hasActiveCustomPose || telemetry.crouching || telemetry.posture !== 'standing') && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onClearPose();
+            }}
+            className="px-2.5 py-1.5 rounded-md bg-[#3b151e] hover:bg-[#521d2a] border border-[#ef4444]/50 text-[11px] sm:text-xs font-semibold text-[#fecaca] cursor-pointer whitespace-nowrap shrink-0"
+          >
+            Stand
+          </button>
+        )}
+      </div>
+    ) : null;
+
     const contextualCtaButtons = (
       <>
-        {telemetry.posture !== 'standing' && (
+        {poseTrayBar}
+
+        {(telemetry.posture !== 'standing' || hasActiveCustomPose) && (
           <button
             type="button"
             data-testid="hud-stand-up-btn"
             onClick={(e) => {
               e.currentTarget.blur();
-              onStandUp();
+              if (telemetry.posture !== 'standing') {
+                onStandUp();
+              } else {
+                onClearPose();
+              }
             }}
-            className="px-3.5 py-2 rounded-md bg-[#facc15] hover:bg-[#fde047] text-[#08101c] font-display font-semibold text-xs sm:text-sm flex items-center gap-2 shadow-lg cursor-pointer whitespace-nowrap max-w-full truncate"
+            className="px-3.5 py-1.5 sm:py-2 rounded-md bg-[#facc15] hover:bg-[#fde047] text-[#08101c] font-display font-semibold text-xs sm:text-sm flex items-center gap-2 shadow-lg cursor-pointer whitespace-nowrap max-w-full truncate"
           >
             <span className="truncate">
-              {telemetry.posture === 'lying' ? 'Get Up' : 'Stand Up'}
+              {telemetry.posture === 'lying' || telemetry.pose === 'lie_floor'
+                ? 'Get Up'
+                : 'Stand Up'}
               {telemetry.postureLabel && !vp.isNarrowPortrait ? ` · ${telemetry.postureLabel}` : ''}
               {vp.width >= 768 ? ' [Space]' : ''}
             </span>
@@ -335,6 +434,27 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(
               <UserRound className="w-3.5 h-3.5 text-[#f472b6] shrink-0" />
               <span>Chibi</span>
               {vp.width >= 1024 && <span className="font-mono-tech text-[10px] text-[#94a3b8]">[U]</span>}
+            </button>
+
+            <button
+              type="button"
+              tabIndex={-1}
+              data-testid="hud-pose-btn"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onTogglePoseTray();
+              }}
+              className={`${
+                isCompactHud ? 'px-2 py-1.5' : 'px-2.5 sm:px-3 py-1.5 sm:py-2'
+              } rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                poseTrayOpen || hasActiveCustomPose || telemetry.crouching
+                  ? 'bg-[#17304d] border border-[#facc15] text-[#fef08a]'
+                  : 'bg-[#162236] hover:bg-[#1e3250] text-[#f8fafc]'
+              }`}
+            >
+              <Smile className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
+              <span>Poses</span>
+              {vp.width >= 1024 && <span className="font-mono-tech text-[10px] text-[#94a3b8]">[B]</span>}
             </button>
 
             <button
@@ -722,9 +842,11 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(
 
         {/* ZONE 3: Overlap-Proof Bottom Gameplay Zone */}
         {vp.useStackedBottom ? (
-          /* Portrait Phone Layout: Contextual CTA -> Joystick/Actions Row -> Bottom Dock Row */
+          /* Portrait Phone Layout: Contextual CTA / Pose Tray -> Joystick/Actions Row -> Bottom Dock Row */
           <div className="w-full flex flex-col gap-2 shrink-0">
-            {(telemetry.posture !== 'standing' ||
+            {(poseTrayOpen ||
+              telemetry.posture !== 'standing' ||
+              hasActiveCustomPose ||
               (telemetry.inElevatorCab && !telemetry.elevatorMoving)) && (
               <div className="w-full flex flex-col items-center gap-1.5 pointer-events-auto px-2">
                 {contextualCtaButtons}
@@ -746,7 +868,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = React.memo(
             {showTouchControls ? leftThumbSlot : <div className="w-0 shrink-0" />}
 
             <div className="flex-1 min-w-0 flex flex-col items-center justify-end gap-1.5">
-              {(telemetry.posture !== 'standing' ||
+              {(poseTrayOpen ||
+                telemetry.posture !== 'standing' ||
+                hasActiveCustomPose ||
                 (telemetry.inElevatorCab && !telemetry.elevatorMoving)) && (
                 <div className="flex flex-col items-center gap-1.5 pointer-events-auto max-w-full">
                   {contextualCtaButtons}

@@ -58,6 +58,7 @@ import type {
   InteractPrompt,
   InteractSpot,
   PhysicsPropState,
+  PlayerPose,
   PlayerPosture,
   PlayerTelemetry,
   RoomId,
@@ -206,6 +207,10 @@ export class HouseEngine {
   private virtualRight = 0;
   private virtualSprint = false;
   private jumpQueued = false;
+  private crouchToggled = false;
+  private activePose: PlayerPose = 'none';
+  private poseExpiresAtMs = 0;
+  private lastSprinting = false;
   private lookSensitivity = 1.0;
   private invertLookY = false;
   private baseFov = 68;
@@ -626,7 +631,54 @@ export class HouseEngine {
       this.standUp();
       return;
     }
+    if (this.activePose !== 'none') {
+      this.activePose = 'none';
+      this.poseExpiresAtMs = 0;
+    }
     this.jumpQueued = true;
+  }
+
+  public toggleCrouch() {
+    if (this.viewMode !== 'playing' || this.activePanel !== 'none') return;
+    if (this.posture !== 'standing') {
+      this.standUp(true);
+    }
+    if (this.activePose !== 'none') {
+      this.activePose = 'none';
+      this.poseExpiresAtMs = 0;
+    }
+    this.crouchToggled = !this.crouchToggled;
+    this.player.crouching = this.crouchToggled;
+    this.emitTelemetry(true);
+  }
+
+  public setPose(pose: PlayerPose) {
+    if (this.viewMode !== 'playing') return;
+    if (pose === 'none' || this.activePose === pose) {
+      this.activePose = 'none';
+      this.poseExpiresAtMs = 0;
+      this.emitTelemetry(true);
+      return;
+    }
+    if (this.posture !== 'standing') {
+      this.standUp(true);
+    }
+    this.crouchToggled = false;
+    this.player.crouching = false;
+    this.activePose = pose;
+    this.poseExpiresAtMs = pose === 'interact' ? performance.now() + 700 : 0;
+    this.emitTelemetry(true);
+  }
+
+  public clearPose() {
+    if (this.posture !== 'standing') {
+      this.standUp(true);
+    }
+    this.crouchToggled = false;
+    this.player.crouching = false;
+    this.activePose = 'none';
+    this.poseExpiresAtMs = 0;
+    this.emitTelemetry(true);
   }
 
   public isSeatedOrLying(): boolean {
@@ -740,6 +792,10 @@ export class HouseEngine {
       this.yaw = spot.pose.yaw;
       this.pitch = spot.pose.pitch ?? -0.02;
     }
+    this.crouchToggled = false;
+    this.player.crouching = false;
+    this.activePose = 'none';
+    this.poseExpiresAtMs = 0;
     this.player.vx = 0;
     this.player.vy = 0;
     this.player.vz = 0;
@@ -753,7 +809,7 @@ export class HouseEngine {
     );
     this.chibi.root.position.set(this.player.x, this.seatPose.rigY, this.player.z);
     this.chibi.root.rotation.y = this.chibiFacingYaw;
-    this.chibi.updateAnimation(0.05, 0, true, false, this.posture, false, this.pitch, this.elapsed);
+    this.chibi.updateAnimation(0.05, 0, true, false, this.posture, false, this.pitch, this.elapsed, 'none');
     this.syncPlayerCamera(0.016);
     this.updateRaycastPrompt(true);
     this.emitTelemetry(true);
@@ -1466,7 +1522,7 @@ export class HouseEngine {
 
   private emitTelemetry(force = false) {
     const now = performance.now();
-    if (!force && now - this.lastTelemetryTime < 120) return;
+    if (!force && now - this.lastTelemetryTime < 90) return;
     const room = getRoomAtPosition(this.player.x, this.player.z);
     const heldProp = this.heldPropId
       ? this.physicsProps.find((p) => p.id === this.heldPropId)?.label ?? null
@@ -1475,8 +1531,8 @@ export class HouseEngine {
     const moving = this.elevatorRide !== null;
     const promptId = this.currentPrompt?.id ?? '';
 
-    // Quantized signature prevents idle React re-renders when player stands still
-    const sig = `${Math.round(this.player.x * 20)}|${Math.round(this.player.z * 20)}|${Math.round(this.yaw * 25)}|${room.id}|${inCab ? 1 : 0}|${moving ? 1 : 0}|${this.player.crouching ? 1 : 0}|${this.posture}|${this.cameraMode}|${heldProp ?? ''}|${this.pointerLocked ? 1 : 0}|${promptId}`;
+    // Quantized signature includes vertical jump height, grounded, sprinting & activePose so multiplayer sees every action immediately
+    const sig = `${Math.round(this.player.x * 20)}|${Math.round(this.player.y * 20)}|${Math.round(this.player.z * 20)}|${Math.round(this.yaw * 25)}|${room.id}|${inCab ? 1 : 0}|${moving ? 1 : 0}|${this.player.grounded ? 1 : 0}|${this.lastSprinting ? 1 : 0}|${this.player.crouching ? 1 : 0}|${this.posture}|${this.activePose}|${this.cameraMode}|${heldProp ?? ''}|${this.pointerLocked ? 1 : 0}|${promptId}`;
     if (!force && sig === this.lastTelemetrySig) return;
     this.lastTelemetrySig = sig;
     this.lastTelemetryTime = now;
@@ -1491,9 +1547,12 @@ export class HouseEngine {
       floor: room.floor ?? 1,
       inElevatorCab: inCab,
       elevatorMoving: moving,
+      grounded: this.player.grounded,
+      sprinting: this.lastSprinting,
       crouching: this.player.crouching,
       posture: this.posture,
       postureLabel: this.postureLabel,
+      pose: this.activePose,
       cameraMode: this.cameraMode,
       holdingPropLabel: heldProp,
       pointerLocked: this.pointerLocked,
@@ -1635,7 +1694,9 @@ export class HouseEngine {
             ? 0.50
             : this.posture === 'sitting'
               ? 0.20
-              : this.player.y;
+              : this.activePose === 'lie_floor'
+                ? 0.04
+                : this.player.y;
       this.chibi.root.position.set(this.player.x, chibiY, this.player.z);
       this.chibi.root.rotation.y = this.chibiFacingYaw;
       this.chibi.updateAnimation(
@@ -1647,8 +1708,9 @@ export class HouseEngine {
         this.heldPropId !== null,
         this.pitch,
         this.elapsed,
+        this.activePose,
       );
-      if (speed > 0.1 || !this.player.grounded) {
+      if (speed > 0.1 || !this.player.grounded || this.activePose !== 'none') {
         this.shadowDirty = true;
       }
     }
@@ -1978,12 +2040,28 @@ export class HouseEngine {
         this.keysHeld.has('ShiftLeft') ||
         this.keysHeld.has('ShiftRight') ||
         this.virtualSprint;
-      const crouch = this.keysHeld.has('ControlLeft') || this.keysHeld.has('KeyV');
+      const crouch = this.keysHeld.has('ControlLeft') || this.crouchToggled;
+      const isMovingInput = Math.abs(forward) > 0.1 || Math.abs(right) > 0.1;
+      this.lastSprinting = sprint && isMovingInput && !crouch;
+
+      // Auto-expire timed poses (e.g. interact) or cancel floor/emote pose when moving or jumping
+      let poseChangedNow = false;
+      if (this.poseExpiresAtMs > 0 && nowMs >= this.poseExpiresAtMs) {
+        this.activePose = 'none';
+        this.poseExpiresAtMs = 0;
+        poseChangedNow = true;
+      }
+      if (this.activePose !== 'none' && (isMovingInput || this.jumpQueued)) {
+        this.activePose = 'none';
+        this.poseExpiresAtMs = 0;
+        poseChangedNow = true;
+      }
 
       const activeColliders = this.getCachedActiveColliders();
+      let forceTelemetryNow = poseChangedNow;
 
       if (this.posture !== 'standing' && this.seatPose) {
-        if (Math.abs(forward) > 0.1 || Math.abs(right) > 0.1 || this.jumpQueued) {
+        if (isMovingInput || this.jumpQueued) {
           this.jumpQueued = false;
           this.standUp();
         } else {
@@ -1997,6 +2075,7 @@ export class HouseEngine {
           );
         }
       } else {
+        const wasGrounded = this.player.grounded;
         const stepRes = stepPlayerPhysics(
           this.player,
           {
@@ -2012,6 +2091,9 @@ export class HouseEngine {
           this.chibi.getEyeHeightMeters(),
         );
         this.jumpQueued = false;
+        if (wasGrounded !== this.player.grounded) {
+          forceTelemetryNow = true;
+        }
 
         // Material-matched footstep audio synced to actual distance walked
         const strideLength = sprint ? 1.55 : 1.95;
@@ -2023,6 +2105,7 @@ export class HouseEngine {
         if (stepRes.landed) {
           const room = getRoomAtPosition(this.player.x, this.player.z);
           this.audio.playFootstep(room.floorMaterial, true);
+          forceTelemetryNow = true;
         }
       }
 
@@ -2036,7 +2119,7 @@ export class HouseEngine {
 
       this.syncPlayerCamera(dt);
       this.updateRaycastPrompt(false);
-      this.emitTelemetry(false);
+      this.emitTelemetry(forceTelemetryNow);
     }
 
     if (this.viewMode !== 'paused') {
@@ -2080,14 +2163,31 @@ export class HouseEngine {
       if (this.posture !== 'standing') {
         this.standUp();
       } else {
+        if (this.activePose !== 'none') {
+          this.activePose = 'none';
+          this.poseExpiresAtMs = 0;
+        }
         this.jumpQueued = true;
       }
     }
+    if (e.code === 'KeyV' && !e.repeat) {
+      this.toggleCrouch();
+    }
     if (e.code === 'KeyE' && !e.repeat) {
       this.triggerInteract();
+      if (this.posture === 'standing' && this.activePanel === 'none') {
+        this.activePose = 'interact';
+        this.poseExpiresAtMs = performance.now() + 620;
+        this.emitTelemetry(true);
+      }
     }
     if (e.code === 'KeyF' && !e.repeat) {
       this.throwHeldProp();
+      if (this.posture === 'standing' && this.activePanel === 'none') {
+        this.activePose = 'interact';
+        this.poseExpiresAtMs = performance.now() + 520;
+        this.emitTelemetry(true);
+      }
     }
     this.keysHeld.add(e.code);
   };

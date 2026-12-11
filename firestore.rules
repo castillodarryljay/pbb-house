@@ -131,7 +131,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid', 'displayName', 'photoURL', 'chibiConfig', 'role',
           'alive', 'caught', 'ready', 'x', 'y', 'z', 'yaw',
-          'crouching', 'posture', 'roomId', 'violations',
+          'crouching', 'posture', 'pose', 'jumping', 'sprinting',
+          'roomId', 'violations',
           'assignedTaskIds', 'completedTaskIds', 'voteTargetUid',
           'lastKillAtMs', 'updatedAt'
         ])
@@ -151,6 +152,9 @@ service cloud.firestore {
         && data.yaw is number
         && data.crouching is bool
         && data.posture in ['standing', 'sitting', 'lying']
+        && (!('pose' in data) || data.pose in ['none', 'sit_floor', 'lie_floor', 'wave', 'cheer', 'pushups', 'situps', 'interact'])
+        && (!('jumping' in data) || data.jumping is bool)
+        && (!('sprinting' in data) || data.sprinting is bool)
         && data.roomId is string && data.roomId.size() >= 1 && data.roomId.size() <= 32
         && data.violations is int && data.violations >= 0 && data.violations <= 99
         && isValidTaskList(data.assignedTaskIds)
@@ -288,12 +292,12 @@ service cloud.firestore {
           && incoming().uid == existing().uid
           && incoming().updatedAt == request.time
           && (
-            // Player updates own transform, chibi, readiness, tasks, violations, or vote
+            // Player updates own transform, live action pose/jump, chibi, readiness, tasks, violations, or vote
             (
               playerUid == request.auth.uid
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'displayName', 'photoURL', 'chibiConfig', 'ready',
-                'x', 'y', 'z', 'yaw', 'crouching', 'posture', 'roomId',
+                'x', 'y', 'z', 'yaw', 'crouching', 'posture', 'pose', 'jumping', 'sprinting', 'roomId',
                 'violations', 'completedTaskIds', 'voteTargetUid', 'lastKillAtMs', 'updatedAt'
               ])
             )
@@ -302,7 +306,7 @@ service cloud.firestore {
             (
               isLobbyHost(roomCode)
               && incoming().diff(existing()).affectedKeys().hasOnly([
-                'role', 'alive', 'caught', 'ready', 'violations',
+                'role', 'alive', 'caught', 'ready', 'pose', 'violations',
                 'assignedTaskIds', 'completedTaskIds', 'voteTargetUid', 'lastKillAtMs', 'updatedAt'
               ])
             )

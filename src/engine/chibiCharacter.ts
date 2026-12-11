@@ -14,6 +14,7 @@ import type {
   ChibiHatStyle,
   ChibiOutfitStyle,
   ChibiShoeStyle,
+  PlayerPose,
   PlayerPosture,
 } from './types';
 
@@ -33,7 +34,19 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-type AnimStateName = 'idle' | 'walk' | 'run' | 'jump' | 'sit' | 'lie';
+type AnimStateName =
+  | 'idle'
+  | 'walk'
+  | 'run'
+  | 'jump'
+  | 'sit'
+  | 'sit_floor'
+  | 'lie'
+  | 'wave'
+  | 'cheer'
+  | 'pushups'
+  | 'situps'
+  | 'interact';
 
 const HAIR_PART_MAP: Record<ChibiHairStyle, string> = {
   short_fluffy: 'hair_short',
@@ -235,9 +248,15 @@ export class ChibiCharacterRig {
       bindClip('idle', ['Idle_A', 'Idle_B']);
       bindClip('walk', ['Walking_A', 'Walking_B']);
       bindClip('run', ['Running_A', 'Running_B']);
-      bindClip('jump', ['Jump_Idle', 'Jump_Full_Short']);
+      bindClip('jump', ['Jump_Idle', 'Jump_Full_Short', 'Jump_Start']);
       bindClip('sit', ['Sit_Chair_Idle', 'Sit_Floor_Idle']);
+      bindClip('sit_floor', ['Sit_Floor_Idle', 'Sit_Chair_Idle']);
       bindClip('lie', ['Lie_Idle', 'Lie_Down']);
+      bindClip('wave', ['Waving']);
+      bindClip('cheer', ['Cheering']);
+      bindClip('pushups', ['Push_Ups']);
+      bindClip('situps', ['Sit_Ups']);
+      bindClip('interact', ['Interact', 'PickUp', 'Use_Item']);
 
       this.ready = true;
       this.applyScale();
@@ -943,15 +962,16 @@ export class ChibiCharacterRig {
     _holdingProp: boolean,
     _headPitch: number,
     elapsed: number,
+    pose: PlayerPose = 'none',
   ): void {
     this.lastPosture = posture;
-    // Hide ground contact shadow while lying flat on a mattress
-    this.shadowMesh.visible = posture !== 'lying';
+    // Hide ground contact shadow while lying flat on a mattress or floor
+    this.shadowMesh.visible = posture !== 'lying' && pose !== 'lie_floor';
 
     if (!this.ready || !this.mixer) return;
 
     let desired: AnimStateName = 'idle';
-    let fadeSec = 0.18;
+    let fadeSec = 0.16;
     let timeScale = 1.0;
 
     if (posture === 'lying') {
@@ -962,13 +982,41 @@ export class ChibiCharacterRig {
       fadeSec = 0;
     } else if (!grounded) {
       desired = 'jump';
-      fadeSec = 0.1;
+      fadeSec = 0.08;
+    } else if (pose !== 'none' && horizontalSpeed <= 0.35) {
+      if (pose === 'sit_floor') {
+        desired = 'sit_floor';
+        fadeSec = 0.12;
+      } else if (pose === 'lie_floor') {
+        desired = 'lie';
+        fadeSec = 0.14;
+      } else if (pose === 'wave') {
+        desired = 'wave';
+        fadeSec = 0.12;
+      } else if (pose === 'cheer') {
+        desired = 'cheer';
+        fadeSec = 0.12;
+      } else if (pose === 'pushups') {
+        desired = 'pushups';
+        fadeSec = 0.14;
+      } else if (pose === 'situps') {
+        desired = 'situps';
+        fadeSec = 0.14;
+      } else if (pose === 'interact') {
+        desired = 'interact';
+        fadeSec = 0.08;
+        timeScale = 1.25;
+      }
     } else if (horizontalSpeed > 4.2) {
       desired = 'run';
       timeScale = THREE.MathUtils.clamp(horizontalSpeed / 5.4, 0.85, 1.45);
     } else if (horizontalSpeed > 0.22) {
       desired = 'walk';
-      timeScale = THREE.MathUtils.clamp(horizontalSpeed / 2.6, 0.7, 1.5);
+      timeScale = THREE.MathUtils.clamp(
+        horizontalSpeed / (crouching ? 2.0 : 2.6),
+        0.65,
+        1.5,
+      );
     }
 
     this.transitionAnim(desired, fadeSec);
@@ -978,12 +1026,13 @@ export class ChibiCharacterRig {
       active.setEffectiveTimeScale(timeScale);
     }
 
-    // Subtle crouch compression
+    // Noticeable crouch compression so crouch stealth posture is clearly visible to all players
     const baseScale = this.config.heightMeters / CHIBI_MODEL_BASE_HEIGHT;
-    const targetScaleY = crouching && posture === 'standing' ? baseScale * 0.84 : baseScale;
+    const isCrouchStanding = crouching && posture === 'standing' && pose === 'none';
+    const targetScaleY = isCrouchStanding ? baseScale * 0.76 : baseScale;
     this.scaleGroup.scale.y = THREE.MathUtils.damp(this.scaleGroup.scale.y, targetScaleY, 14, dt);
-    this.scaleGroup.scale.x = baseScale;
-    this.scaleGroup.scale.z = baseScale;
+    this.scaleGroup.scale.x = isCrouchStanding ? baseScale * 1.04 : baseScale;
+    this.scaleGroup.scale.z = isCrouchStanding ? baseScale * 1.04 : baseScale;
 
     this.mixer.update(Math.min(dt, 0.08));
 

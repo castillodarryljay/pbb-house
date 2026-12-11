@@ -182,9 +182,12 @@ const INITIAL_TELEMETRY: PlayerTelemetry = {
   floor: 1,
   inElevatorCab: false,
   elevatorMoving: false,
+  grounded: true,
+  sprinting: false,
   crouching: false,
   posture: 'standing',
   postureLabel: null,
+  pose: 'none',
   cameraMode: 'third_person',
   holdingPropLabel: null,
   pointerLocked: false,
@@ -247,8 +250,9 @@ export default function App() {
   const [lobbyPlayers, setLobbyPlayers] = useState<LobbyPlayerRecord[]>([]);
   const [lobbyEvents, setLobbyEvents] = useState<LobbyEventRecord[]>([]);
 
-  // Solo / Offline Challenge State
+  // Solo / Offline Challenge State & Pose Tray
   const [soloChallenge, setSoloChallenge] = useState<SoloChallengeState | null>(null);
+  const [poseTrayOpen, setPoseTrayOpen] = useState(false);
 
   const telemetryRef = useRef(telemetry);
   telemetryRef.current = telemetry;
@@ -387,48 +391,127 @@ export default function App() {
     engine.syncMultiplayerState([], null, 'free_roam', 'waiting', 'none');
   }, [lobby, lobbyPlayers, userProfile, soloChallenge]);
 
-  // Throttled position/yaw/posture transform publishing while in a multiplayer lobby
+  // Auto-direct ALL players (host + joined guests) straight into gameplay as soon as a match starts
+  const prevLobbyStatusForNavRef = useRef<string | null>(null);
+  useEffect(() => {
+    const status = lobby?.status ?? null;
+    const prev = prevLobbyStatusForNavRef.current;
+    prevLobbyStatusForNavRef.current = status;
+    if (!lobby) return;
+
+    const enteredActiveMatch =
+      (status === 'countdown' || status === 'playing') &&
+      prev !== 'countdown' &&
+      prev !== 'playing';
+    if (enteredActiveMatch) {
+      document.body.dataset.state = 'playing';
+      setViewMode('playing');
+      setActivePanel('none');
+      setPoseTrayOpen(false);
+      engineRef.current?.clearPose();
+      showToast(
+        status === 'countdown'
+          ? `${GAME_MODES[lobby.mode].name} starting — entering Bahay ni Kuya!`
+          : `${GAME_MODES[lobby.mode].name} is LIVE!`,
+      );
+    }
+  }, [lobby, showToast]);
+
+  // Live position/yaw/y/jump/crouch/pose transform publishing while in a multiplayer lobby
   const lastPublishedRef = useRef<{
     x: number;
+    y: number;
     z: number;
     yaw: number;
+    grounded: boolean;
+    sprinting: boolean;
     posture: string;
+    pose: string;
     roomId: string;
     crouching: boolean;
     atMs: number;
   } | null>(null);
 
+  const publishLiveTransformNow = useCallback(
+    (includeChibi = false) => {
+      if (!activeLobbyCode || !firebaseUser || !isOnline || viewMode !== 'playing') return;
+      const uid = firebaseUser.uid;
+      if (!lobbyPlayersRef.current.some((p) => p.uid === uid)) return;
+      const t = telemetryRef.current;
+      const now = Date.now();
+      lastPublishedRef.current = {
+        x: t.x,
+        y: t.y,
+        z: t.z,
+        yaw: t.yaw,
+        grounded: t.grounded,
+        sprinting: t.sprinting,
+        posture: t.posture,
+        pose: t.pose,
+        roomId: t.roomId,
+        crouching: t.crouching,
+        atMs: now,
+      };
+      void publishPlayerTransform(
+        activeLobbyCode,
+        uid,
+        t,
+        includeChibi ? chibiConfigRef.current : undefined,
+      ).catch(() => {});
+    },
+    [activeLobbyCode, firebaseUser, isOnline, viewMode],
+  );
+
+  // Instant push whenever jump, crouch, sit/lie, pose/emote, sprint, or room changes
+  useEffect(() => {
+    publishLiveTransformNow(false);
+  }, [
+    publishLiveTransformNow,
+    telemetry.grounded,
+    telemetry.crouching,
+    telemetry.posture,
+    telemetry.pose,
+    telemetry.sprinting,
+    telemetry.roomId,
+  ]);
+
+  // Sync updated Chibi appearance to active lobby (debounced) so friends see outfit edits live
+  useEffect(() => {
+    if (!activeLobbyCode || !firebaseUser || !isOnline) return;
+    const timer = window.setTimeout(() => {
+      publishLiveTransformNow(true);
+    }, 550);
+    return () => window.clearTimeout(timer);
+  }, [chibiConfig, activeLobbyCode, firebaseUser, isOnline, publishLiveTransformNow]);
+
+  // Smooth periodic movement & vertical jump arc sync while walking/jumping
   useEffect(() => {
     if (!activeLobbyCode || !firebaseUser || !isOnline || viewMode !== 'playing') return;
     const id = window.setInterval(() => {
       const uid = firebaseUser.uid;
-      const inLobby = lobbyPlayersRef.current.some((p) => p.uid === uid);
-      if (!inLobby) return;
+      if (!lobbyPlayersRef.current.some((p) => p.uid === uid)) return;
       const t = telemetryRef.current;
       const prev = lastPublishedRef.current;
       const now = Date.now();
       if (prev) {
         const dist = Math.hypot(t.x - prev.x, t.z - prev.z);
+        const yDiff = Math.abs(t.y - prev.y);
         const yawDiff = Math.abs(Math.atan2(Math.sin(t.yaw - prev.yaw), Math.cos(t.yaw - prev.yaw)));
         const stateChanged =
-          t.posture !== prev.posture || t.roomId !== prev.roomId || t.crouching !== prev.crouching;
-        if (!stateChanged && dist < 0.14 && yawDiff < 0.14 && now - prev.atMs < 2500) {
+          t.posture !== prev.posture ||
+          t.pose !== prev.pose ||
+          t.grounded !== prev.grounded ||
+          t.sprinting !== prev.sprinting ||
+          t.roomId !== prev.roomId ||
+          t.crouching !== prev.crouching;
+        if (!stateChanged && dist < 0.1 && yDiff < 0.06 && yawDiff < 0.12 && now - prev.atMs < 2400) {
           return;
         }
       }
-      lastPublishedRef.current = {
-        x: t.x,
-        z: t.z,
-        yaw: t.yaw,
-        posture: t.posture,
-        roomId: t.roomId,
-        crouching: t.crouching,
-        atMs: now,
-      };
-      void publishPlayerTransform(activeLobbyCode, uid, t).catch(() => {});
-    }, 220);
+      publishLiveTransformNow(false);
+    }, 150);
     return () => window.clearInterval(id);
-  }, [activeLobbyCode, firebaseUser, isOnline, viewMode]);
+  }, [activeLobbyCode, firebaseUser, isOnline, viewMode, publishLiveTransformNow]);
 
   // Host match lifecycle scheduler (countdown, sabotage auto-expiry, phase timeout, meeting tally)
   const hostBusyRef = useRef(false);
@@ -887,6 +970,8 @@ export default function App() {
           setActivePanel((p) => (p === 'blueprint' ? 'none' : 'blueprint'));
         } else if (e.code === 'KeyO' && !e.repeat) {
           setActivePanel((p) => (p === 'settings' ? 'none' : 'settings'));
+        } else if (e.code === 'KeyB' && !e.repeat) {
+          setPoseTrayOpen((v) => !v);
         }
       }
     };
@@ -1035,6 +1120,7 @@ export default function App() {
           }}
           activeLobbyCode={activeLobbyCode}
           userDisplayName={userProfile?.displayName ?? null}
+          userPhotoURL={userProfile?.photoURL ?? null}
         />
       )}
 
@@ -1051,6 +1137,11 @@ export default function App() {
             lobbyCode={activeLobbyCode}
             playerCount={lobbyPlayers.length}
             currentViolations={currentViolations}
+            poseTrayOpen={poseTrayOpen}
+            onTogglePoseTray={() => setPoseTrayOpen((v) => !v)}
+            onToggleCrouch={() => engineRef.current?.toggleCrouch()}
+            onSelectPose={(pose) => engineRef.current?.setPose(pose)}
+            onClearPose={() => engineRef.current?.clearPose()}
             onOpenPanel={(panel) => handleOpenPanel(panel)}
             onToggleCameraMode={handleToggleCameraMode}
             onToggleAudio={() =>
@@ -1272,7 +1363,7 @@ export default function App() {
           lobby={lobby}
           isHost={Boolean(userProfile && lobby.hostUid === userProfile.uid)}
           onPlayAgain={() => {
-            void resetLobbyToWaiting(lobby.code, lobby.round + 1);
+            void resetLobbyToWaiting(lobby.code, lobby.round + 1, lobbyPlayers, lobby.hostUid);
             setActivePanel('lobby');
           }}
           onOpenLobby={() => setActivePanel('lobby')}

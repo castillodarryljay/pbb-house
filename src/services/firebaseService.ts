@@ -19,6 +19,7 @@ import { sanitizeChibiConfig } from '../engine/chibiConfig';
 import {
   GAME_MODES,
   assignMatchRolesAndTasks,
+  canHostStartMatch,
   createDefaultStats,
   evaluateMatchOutcome,
   generatePairingCode,
@@ -150,6 +151,9 @@ function buildInitialPlayerDoc(
     yaw: Number(telemetry.yaw.toFixed(3)),
     crouching: telemetry.crouching,
     posture: telemetry.posture,
+    pose: telemetry.pose ?? 'none',
+    jumping: !telemetry.grounded || telemetry.y > 0.08,
+    sprinting: Boolean(telemetry.sprinting),
     roomId: telemetry.roomId,
     violations: 0,
     assignedTaskIds: [],
@@ -357,6 +361,9 @@ export async function publishPlayerTransform(
     yaw: Number(telemetry.yaw.toFixed(3)),
     crouching: telemetry.crouching,
     posture: telemetry.posture,
+    pose: telemetry.pose ?? 'none',
+    jumping: !telemetry.grounded || telemetry.y > 0.08,
+    sprinting: Boolean(telemetry.sprinting),
     roomId: clampStr(telemetry.roomId, 32, 'living'),
     updatedAt: serverTimestamp(),
   };
@@ -424,6 +431,15 @@ export async function startMultiplayerMatch(
   hostUid: string,
   hostName: string,
 ): Promise<void> {
+  const readiness = canHostStartMatch(mode, players);
+  if (!readiness.canStart) {
+    throw new Error(
+      readiness.notReadyNames.length > 0
+        ? `Cannot start yet — waiting for ${readiness.notReadyNames.join(', ')} to mark Ready.`
+        : readiness.reason,
+    );
+  }
+
   const meta = GAME_MODES[mode];
   const uids = players.map((p) => p.uid);
   const assignment = assignMatchRolesAndTasks(uids, mode);
@@ -439,6 +455,7 @@ export async function startMultiplayerMatch(
         role: assignment.rolesByUid[p.uid] ?? 'housemate',
         alive: true,
         caught: false,
+        pose: 'none',
         violations: 0,
         assignedTaskIds: assignment.tasksByUid[p.uid] ?? [],
         completedTaskIds: [],
@@ -729,9 +746,25 @@ export async function resolveEvictionMeeting(
   }
 }
 
-export async function resetLobbyToWaiting(code: string, nextRound: number): Promise<void> {
+export async function resetLobbyToWaiting(
+  code: string,
+  nextRound: number,
+  players: LobbyPlayerRecord[] = [],
+  hostUid = '',
+): Promise<void> {
   try {
-    await updateDoc(doc(db, 'lobbies', code), {
+    const batch = writeBatch(db);
+    for (const p of players) {
+      batch.update(doc(db, 'lobbies', code, 'players', p.uid), {
+        ready: hostUid ? p.uid === hostUid : p.ready,
+        alive: true,
+        caught: false,
+        pose: 'none',
+        voteTargetUid: '',
+        updatedAt: serverTimestamp(),
+      });
+    }
+    batch.update(doc(db, 'lobbies', code), {
       status: 'waiting',
       round: nextRound,
       winner: '',
@@ -740,9 +773,10 @@ export async function resetLobbyToWaiting(code: string, nextRound: number): Prom
       sabotageEndsAtMs: 0,
       phaseEndsAtMs: 0,
       countdownEndsAtMs: 0,
-      announcement: `Ready for Round ${nextRound}! Choose mode or press Start Match.`,
+      announcement: `Ready for Round ${nextRound}! Everyone mark Ready before Host starts.`,
       updatedAt: serverTimestamp(),
     });
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `lobbies/${code}`);
   }

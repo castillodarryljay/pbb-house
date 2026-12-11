@@ -1,4 +1,4 @@
-import type { ChibiCharacterConfig, PlayerPosture, RoomId } from './types';
+import type { ChibiCharacterConfig, PlayerPose, PlayerPosture, RoomId } from './types';
 
 export type GameModeId = 'free_roam' | 'hide_and_seek' | 'impostor' | 'task_rush';
 export type LobbyStatus = 'waiting' | 'countdown' | 'playing' | 'meeting' | 'ended';
@@ -60,12 +60,61 @@ export interface LobbyPlayerRecord {
   yaw: number;
   crouching: boolean;
   posture: PlayerPosture;
+  pose?: PlayerPose;
+  jumping?: boolean;
+  sprinting?: boolean;
   roomId: RoomId;
   violations: number;
   assignedTaskIds: string[];
   completedTaskIds: string[];
   voteTargetUid: string;
   lastKillAtMs: number;
+}
+
+export interface MatchStartReadiness {
+  canStart: boolean;
+  reason: string;
+  readyCount: number;
+  totalCount: number;
+  notReadyNames: string[];
+}
+
+export function canHostStartMatch(
+  mode: GameModeId,
+  players: Array<Pick<LobbyPlayerRecord, 'uid' | 'displayName' | 'ready'>>,
+): MatchStartReadiness {
+  const minPlayers = GAME_MODES[mode].minPlayers;
+  const totalCount = players.length;
+  const readyCount = players.filter((p) => p.ready).length;
+  const notReadyNames = players.filter((p) => !p.ready).map((p) => p.displayName);
+
+  if (totalCount < minPlayers) {
+    return {
+      canStart: false,
+      reason: `Need ${minPlayers}+ Players (${totalCount}/${minPlayers})`,
+      readyCount,
+      totalCount,
+      notReadyNames,
+    };
+  }
+
+  if (notReadyNames.length > 0) {
+    return {
+      canStart: false,
+      reason: `Waiting for Ready (${readyCount}/${totalCount})`,
+      readyCount,
+      totalCount,
+      notReadyNames,
+    };
+  }
+
+  return {
+    canStart: true,
+    reason: 'All Housemates Ready',
+    readyCount,
+    totalCount,
+    notReadyNames: [],
+  };
 }
 
 export interface LobbyEventRecord {

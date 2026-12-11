@@ -221,6 +221,16 @@
           "type": "string",
           "enum": ["standing", "sitting", "lying"]
         },
+        "pose": {
+          "type": "string",
+          "enum": ["none", "sit_floor", "lie_floor", "wave", "cheer", "pushups", "situps", "interact"]
+        },
+        "jumping": {
+          "type": "boolean"
+        },
+        "sprinting": {
+          "type": "boolean"
+        },
         "roomId": {
           "type": "string",
           "minLength": 1,

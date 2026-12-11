@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import {
   GAME_MODES,
+  canHostStartMatch,
   normalizePairingCode,
   type GameModeId,
   type LobbyEventRecord,
@@ -187,6 +188,10 @@ export const AccountLobbyModal: React.FC<AccountLobbyModalProps> = ({
 
   const isHost = Boolean(lobby && profile && lobby.hostUid === profile.uid);
   const myLobbyPlayer = profile ? players.find((p) => p.uid === profile.uid) ?? null : null;
+  const startReadiness = lobby ? canHostStartMatch(lobby.mode, players) : null;
+  const matchInProgress = Boolean(
+    lobby && (lobby.status === 'countdown' || lobby.status === 'playing' || lobby.status === 'meeting'),
+  );
 
   const handleCreate = async () => {
     setLocalError(null);
@@ -618,42 +623,70 @@ export const AccountLobbyModal: React.FC<AccountLobbyModalProps> = ({
                 )}
 
                 {/* Connected Housemates Roster */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {players.map((p) => {
-                    const pIsHost = p.uid === lobby.hostUid;
-                    return (
-                      <div
-                        key={p.uid}
-                        className="px-3 py-2 rounded bg-[#0d1420] border border-[#243247] flex items-center justify-between gap-2"
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-mono-tech">
+                    <span className="uppercase tracking-wider text-[#94a3b8]">
+                      Housemates ({players.length}/12)
+                    </span>
+                    {startReadiness && lobby.status === 'waiting' && (
+                      <span
+                        className={
+                          startReadiness.notReadyNames.length === 0
+                            ? 'text-[#4ade80]'
+                            : 'text-[#facc15]'
+                        }
                       >
-                        <div className="flex items-center gap-2 min-w-0">
-                          {p.photoURL ? (
-                            <img
-                              src={p.photoURL}
-                              alt={p.displayName}
-                              referrerPolicy="no-referrer"
-                              className="w-7 h-7 rounded-full object-cover shrink-0"
-                            />
-                          ) : (
-                            <div className="w-7 h-7 rounded-full bg-[#1e3a5f] flex items-center justify-center text-xs font-bold text-white shrink-0">
-                              {p.displayName.slice(0, 1).toUpperCase()}
-                            </div>
-                          )}
-                          <span className="text-xs font-medium text-[#f8fafc] truncate">
-                            {p.displayName}
-                          </span>
-                          {pIsHost && <Crown className="w-3.5 h-3.5 text-[#facc15] shrink-0" />}
-                        </div>
-                        <span
-                          className={`text-[10px] font-mono-tech uppercase ${
-                            p.ready ? 'text-[#22c55e]' : 'text-[#94a3b8]'
+                        Ready {startReadiness.readyCount}/{startReadiness.totalCount}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {players.map((p) => {
+                      const pIsHost = p.uid === lobby.hostUid;
+                      return (
+                        <div
+                          key={p.uid}
+                          className={`px-3 py-2 rounded bg-[#0d1420] border flex items-center justify-between gap-2 ${
+                            p.ready ? 'border-[#22c55e]/55' : 'border-[#f59e0b]/45'
                           }`}
                         >
-                          {p.ready ? 'Ready' : 'Joined'}
-                        </span>
-                      </div>
-                    );
-                  })}
+                          <div className="flex items-center gap-2 min-w-0">
+                            {p.photoURL ? (
+                              <img
+                                src={p.photoURL}
+                                alt={p.displayName}
+                                referrerPolicy="no-referrer"
+                                className="w-7 h-7 rounded-full object-cover shrink-0"
+                              />
+                            ) : (
+                              <div className="w-7 h-7 rounded-full bg-[#1e3a5f] flex items-center justify-center text-xs font-bold text-white shrink-0">
+                                {p.displayName.slice(0, 1).toUpperCase()}
+                              </div>
+                            )}
+                            <span className="text-xs font-medium text-[#f8fafc] truncate">
+                              {p.displayName}
+                            </span>
+                            {pIsHost && <Crown className="w-3.5 h-3.5 text-[#facc15] shrink-0" />}
+                          </div>
+                          <span
+                            className={`text-[10px] font-mono-tech uppercase px-1.5 py-0.5 rounded shrink-0 ${
+                              p.ready
+                                ? 'bg-[#14532d]/80 text-[#86efac]'
+                                : 'bg-[#451a03]/80 text-[#fde047]'
+                            }`}
+                          >
+                            {p.ready ? 'Ready' : 'Not Ready'}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {lobby.status === 'waiting' && startReadiness && startReadiness.notReadyNames.length > 0 && (
+                    <div className="px-3 py-2 rounded bg-[#2a1f0b] border border-[#f59e0b]/50 text-[11px] text-[#fde68a]">
+                      Waiting for <strong className="text-white">{startReadiness.notReadyNames.join(', ')}</strong> to tap{' '}
+                      <strong className="text-white">Mark Ready</strong> before the match can start.
+                    </div>
+                  )}
                 </div>
 
                 {/* Live Lobby Feed + Quick Chat */}
@@ -709,39 +742,63 @@ export const AccountLobbyModal: React.FC<AccountLobbyModalProps> = ({
                     Leave Room
                   </button>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void onToggleReady()}
-                      className={`px-4 py-2 rounded text-xs font-semibold cursor-pointer ${
-                        myLobbyPlayer?.ready
-                          ? 'bg-[#14532d] text-[#dcfce7] border border-[#22c55e]'
-                          : 'bg-[#16273d] text-[#e2e8f0] border border-[#2d4868]'
-                      }`}
-                    >
-                      {myLobbyPlayer?.ready ? 'Ready!' : 'Mark Ready'}
-                    </button>
-
-                    {isHost && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {matchInProgress ? (
                       <button
                         type="button"
-                        data-testid="start-multiplayer-match-btn"
-                        disabled={
-                          players.length < GAME_MODES[lobby.mode].minPlayers &&
-                          lobby.mode !== 'free_roam'
-                        }
-                        onClick={() => {
-                          void onStartMatch().then(() => onClose());
-                        }}
-                        className="px-5 py-2 rounded bg-[#facc15] hover:bg-[#fde047] disabled:opacity-45 text-[#08101c] font-display font-semibold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        onClick={onClose}
+                        className="px-5 py-2 rounded bg-[#22c55e] hover:bg-[#4ade80] text-[#06130b] font-display font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
                         <Play className="w-4 h-4" />
-                        <span>
-                          {players.length < GAME_MODES[lobby.mode].minPlayers
-                            ? `Need ${GAME_MODES[lobby.mode].minPlayers}+ Players`
-                            : 'Start Match'}
-                        </span>
+                        <span>Enter Live Match</span>
                       </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          data-testid="lobby-ready-btn"
+                          onClick={() => void onToggleReady()}
+                          className={`px-4 py-2 rounded text-xs font-semibold cursor-pointer ${
+                            myLobbyPlayer?.ready
+                              ? 'bg-[#14532d] text-[#dcfce7] border border-[#22c55e]'
+                              : 'bg-[#1d4ed8] hover:bg-[#2563eb] text-white border border-[#60a5fa]'
+                          }`}
+                        >
+                          {myLobbyPlayer?.ready ? '✓ Ready!' : 'Mark Ready'}
+                        </button>
+
+                        {isHost && startReadiness && (
+                          <button
+                            type="button"
+                            data-testid="start-multiplayer-match-btn"
+                            disabled={!startReadiness.canStart || busyAction === 'start'}
+                            onClick={async () => {
+                              setLocalError(null);
+                              setBusyAction('start');
+                              try {
+                                await onStartMatch();
+                                onClose();
+                              } catch (err) {
+                                setLocalError(
+                                  err instanceof Error ? err.message : 'Unable to start match.',
+                                );
+                              } finally {
+                                setBusyAction(null);
+                              }
+                            }}
+                            className="px-5 py-2 rounded bg-[#facc15] hover:bg-[#fde047] disabled:opacity-45 disabled:cursor-not-allowed text-[#08101c] font-display font-semibold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          >
+                            <Play className="w-4 h-4" />
+                            <span>
+                              {busyAction === 'start'
+                                ? 'Starting...'
+                                : startReadiness.canStart
+                                  ? 'Start Match'
+                                  : startReadiness.reason}
+                            </span>
+                          </button>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>

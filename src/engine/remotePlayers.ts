@@ -10,7 +10,7 @@ import {
   type PlayerRole,
   type SabotageKind,
 } from './gameModes';
-import type { ChibiCharacterConfig, InteractPrompt, RoomId } from './types';
+import type { ChibiCharacterConfig, InteractPrompt, PlayerPose, RoomId } from './types';
 
 interface RemoteActorEntry {
   uid: string;
@@ -29,6 +29,8 @@ interface RemoteActorEntry {
   currentY: number;
   currentZ: number;
   currentYaw: number;
+  jumpArcTimer: number;
+  wasJumping: boolean;
   data: LobbyPlayerRecord;
 }
 
@@ -142,6 +144,19 @@ export class RemotePlayersManager {
     if (actor.ready && status === 'waiting') {
       return { badge: 'READY', color: '#22c55e' };
     }
+    if (actor.pose && actor.pose !== 'none' && actor.pose !== 'interact') {
+      const poseLabels: Record<string, string> = {
+        wave: 'WAVING',
+        cheer: 'CHEERING',
+        sit_floor: 'SITTING',
+        lie_floor: 'CHILLING',
+        pushups: 'PUSH-UPS',
+        situps: 'SIT-UPS',
+      };
+      if (poseLabels[actor.pose]) {
+        return { badge: poseLabels[actor.pose], color: '#facc15' };
+      }
+    }
     return { badge: '', color: '#38bdf8' };
   }
 
@@ -215,6 +230,8 @@ export class RemotePlayersManager {
           currentY: p.y,
           currentZ: p.z,
           currentYaw: p.yaw,
+          jumpArcTimer: 0,
+          wasJumping: Boolean(p.jumping || p.y > 0.1),
           data: p,
         };
         this.actors.set(p.uid, entry);
@@ -234,6 +251,12 @@ export class RemotePlayersManager {
           );
           entry.nameTex.needsUpdate = true;
         }
+        const nowJumping = Boolean(p.jumping || p.y > 0.1);
+        if (nowJumping && !entry.wasJumping) {
+          // Guarantee visible jump arc even if the remote jump happens rapidly between network packets
+          entry.jumpArcTimer = 0.44;
+        }
+        entry.wasJumping = nowJumping;
         entry.targetX = p.x;
         entry.targetY = p.y;
         entry.targetZ = p.z;
@@ -324,16 +347,28 @@ export class RemotePlayersManager {
     this.actors.forEach((entry) => {
       const prevX = entry.currentX;
       const prevZ = entry.currentZ;
-      entry.currentX = THREE.MathUtils.damp(entry.currentX, entry.targetX, 12, dt);
-      entry.currentY = THREE.MathUtils.damp(entry.currentY, entry.targetY, 12, dt);
-      entry.currentZ = THREE.MathUtils.damp(entry.currentZ, entry.targetZ, 12, dt);
-      entry.currentYaw = dampAngle(entry.currentYaw, entry.targetYaw + Math.PI, 12, dt);
+      entry.currentX = THREE.MathUtils.damp(entry.currentX, entry.targetX, 14, dt);
+      entry.currentY = THREE.MathUtils.damp(entry.currentY, entry.targetY, 20, dt);
+      entry.currentZ = THREE.MathUtils.damp(entry.currentZ, entry.targetZ, 14, dt);
+      entry.currentYaw = dampAngle(entry.currentYaw, entry.targetYaw + Math.PI, 14, dt);
+
+      if (entry.jumpArcTimer > 0) {
+        entry.jumpArcTimer = Math.max(0, entry.jumpArcTimer - dt);
+      }
+      const arcProgress = 1 - entry.jumpArcTimer / 0.44;
+      const syntheticJumpY =
+        entry.jumpArcTimer > 0 ? Math.sin(arcProgress * Math.PI) * 0.72 : 0;
+      const visualAirY = Math.max(entry.currentY, syntheticJumpY);
 
       const moveDist = Math.hypot(entry.currentX - prevX, entry.currentZ - prevZ);
-      const speed = dt > 0.001 ? moveDist / dt : 0;
+      let speed = dt > 0.001 ? moveDist / dt : 0;
+      if (entry.data.sprinting && speed > 0.6) {
+        speed = Math.max(speed, 4.8);
+      }
 
       const isLounger =
         entry.currentX < -9.5 && entry.currentZ > 8.5 && entry.currentZ < 13.0;
+      const pose: PlayerPose = entry.data.pose ?? 'none';
       const postureY =
         entry.data.posture === 'lying'
           ? isLounger
@@ -341,19 +376,26 @@ export class RemotePlayersManager {
             : 0.54
           : entry.data.posture === 'sitting'
             ? 0.22
-            : entry.currentY;
+            : pose === 'lie_floor'
+              ? 0.04
+              : visualAirY;
+
+      const isGrounded =
+        entry.data.posture !== 'standing' ||
+        (!entry.data.jumping && visualAirY < 0.07);
 
       entry.rig.root.position.set(entry.currentX, postureY, entry.currentZ);
       entry.rig.root.rotation.y = entry.currentYaw;
       entry.rig.updateAnimation(
         dt,
         speed,
-        entry.currentY < 0.08,
-        entry.data.crouching,
+        isGrounded,
+        Boolean(entry.data.crouching),
         entry.data.posture,
         false,
         0,
         elapsed,
+        pose,
       );
     });
 

@@ -234,6 +234,16 @@ export interface CctvUiState {
 
 export type PlayerPosture = 'standing' | 'sitting' | 'lying';
 
+export type PlayerPose =
+  | 'none'
+  | 'sit_floor'
+  | 'lie_floor'
+  | 'wave'
+  | 'cheer'
+  | 'pushups'
+  | 'situps'
+  | 'interact';
+
 export type ApplianceAction =
   | 'washer'
   | 'cooktop'
@@ -311,9 +321,12 @@ export interface PlayerTelemetry {
   floor: 1 | 2;
   inElevatorCab: boolean;
   elevatorMoving: boolean;
+  grounded: boolean;
+  sprinting: boolean;
   crouching: boolean;
   posture: PlayerPosture;
   postureLabel: string | null;
+  pose: PlayerPose;
   holdingPropLabel: string | null;
   pointerLocked: boolean;
   cameraMode: CameraMode;
